@@ -209,6 +209,7 @@ window.App = (function () {
     const ws = document.getElementById('workspace');
     if (currentMode === 'lessons') renderLessonsView(ws, false);
     else if (currentMode === 'advanced') renderLessonsView(ws, true);
+    else if (currentMode === 'infinite') renderInfiniteView(ws);
     else if (currentMode === 'riddles') renderRiddlesView(ws);
     else if (currentMode === 'games') renderGamesView(ws);
     else if (currentMode === 'leaderboard') renderLeaderboardView(ws);
@@ -373,28 +374,44 @@ window.App = (function () {
           : `<p style="font-size:1rem; font-weight:700; color:#4f46e5; margin:10px 0;">⭐ Bé ôn tập rất chăm chỉ! (+${Math.max(2, Math.floor(l.stars / 4))} Sao)</p>`;
       }
 
+      const score10 = Math.round((quizCorrectCount / l.questions.length) * 100) / 10;
+      const gradeLabel = score10 >= 9 ? '🏆 Xuất sắc' : score10 >= 7.5 ? '🌟 Giỏi' : score10 >= 5 ? '👍 Khá' : '💪 Cần cố gắng thêm';
+
       body.innerHTML = `
         <div class="lesson-result-box">
           <div class="big-emoji">${passed ? '🏆' : '💪'}</div>
           <h3>${passed ? 'Hoàn thành xuất sắc!' : 'Cố gắng thêm chút nữa nhé!'}</h3>
           <p style="margin-top:8px; font-size:1.05rem;">
-            Bé trả lời đúng <strong>${quizCorrectCount} / ${l.questions.length}</strong> câu hỏi.
+            Bé trả lời đúng <strong>${quizCorrectCount} / ${l.questions.length}</strong> câu hỏi • Điểm: <strong>${score10}/10</strong> (${gradeLabel})
           </p>
           ${rewardHtml}
           <div style="display:flex; gap:10px; justify-content:center; margin-top:20px; flex-wrap:wrap;">
-            <button id="btn-retry-lesson" class="btn btn-outline">🔁 Làm lại bài này</button>
+            ${l.isGenerated
+              ? `<button id="btn-new-gen-pack" class="btn btn-warning">🔄 Tạo bộ đề mới hoàn toàn</button>`
+              : `<button id="btn-retry-lesson" class="btn btn-outline">🔁 Làm lại bài này</button>`
+            }
             <button id="btn-go-games" class="btn btn-success">🎮 Giải trí với Trò chơi</button>
             <button id="btn-done-lesson" class="btn btn-primary">✅ Quay lại danh sách</button>
           </div>
         </div>
       `;
 
-      body.querySelector('#btn-retry-lesson').addEventListener('click', () => {
-        quizIdx = 0;
-        quizCorrectCount = 0;
-        quizAnswered = false;
-        renderLessonStep();
-      });
+      const newGenBtn = body.querySelector('#btn-new-gen-pack');
+      if (newGenBtn) {
+        newGenBtn.addEventListener('click', () => {
+          SoundFX.click();
+          startGeneratedPractice(l.packType);
+        });
+      }
+      const retryBtn = body.querySelector('#btn-retry-lesson');
+      if (retryBtn) {
+        retryBtn.addEventListener('click', () => {
+          quizIdx = 0;
+          quizCorrectCount = 0;
+          quizAnswered = false;
+          renderLessonStep();
+        });
+      }
       body.querySelector('#btn-go-games').addEventListener('click', () => {
         closeLessonModal();
         currentMode = 'games';
@@ -469,6 +486,133 @@ window.App = (function () {
           quizIdx++;
           renderLessonStep();
         });
+      });
+    });
+  }
+
+  // ---------------- VIEW 2.5: INFINITE PRACTICE & MOCK EXAM ----------------
+  function buildVietnamesePool(grade, count = 10) {
+    const extra = window.TV_BANK?.[grade] || [];
+    const fromLessons = AppStorage.getLessonsForGrade(grade)
+      .filter(l => l.subject === 'tiengviet' || l.subjectName.toLowerCase().includes('tiếng việt'))
+      .flatMap(l => l.questions || []);
+    const merged = PracticeGenerator.shuffle([...extra, ...fromLessons]);
+    return merged.slice(0, Math.min(count, merged.length));
+  }
+
+  function buildMixedExam(grade) {
+    const mathSgk = PracticeGenerator.generateMathSet(grade, 'sgk', 4);
+    const mathAdv = PracticeGenerator.generateMathSet(grade, 'adv', 2);
+    const tvQs = buildVietnamesePool(grade, 3);
+    const otherQs = PracticeGenerator.shuffle(
+      AppStorage.getLessonsForGrade(grade)
+        .filter(l => l.subject === 'tienganh' || l.subject === 'khoahoc')
+        .flatMap(l => l.questions || [])
+    ).slice(0, 1);
+    return PracticeGenerator.shuffle([...mathSgk, ...mathAdv, ...tvQs, ...otherQs]);
+  }
+
+  function startGeneratedPractice(packType) {
+    let title = '';
+    let tag = '';
+    let questions = [];
+    let stars = 25;
+
+    if (packType === 'math-sgk') {
+      title = `⚡ Luyện Toán KNTT Lớp ${currentGrade} (Đề mới ngẫu nhiên)`;
+      tag = `Toán KNTT • Lớp ${currentGrade} • Vô hạn`;
+      questions = PracticeGenerator.generateMathSet(currentGrade, 'sgk', 10);
+      stars = 25;
+    } else if (packType === 'math-adv') {
+      title = `🧠 Luyện Toán Tư Duy Lớp ${currentGrade} (Đề mới ngẫu nhiên)`;
+      tag = `Toán Tư Duy • Lớp ${currentGrade} • Nâng cao`;
+      questions = PracticeGenerator.generateMathSet(currentGrade, 'adv', 10);
+      stars = 35;
+    } else if (packType === 'tv-mix') {
+      title = `✍️ Luyện Tiếng Việt & Nâng Cao Lớp ${currentGrade} (Trộn đề)`;
+      tag = `Tiếng Việt KNTT • Lớp ${currentGrade}`;
+      questions = buildVietnamesePool(currentGrade, 10);
+      stars = 25;
+    } else {
+      title = `📝 Đề Thi Thử Tổng Hợp Lớp ${currentGrade} (Thang điểm 10)`;
+      tag = `Thi thử KNTT • Lớp ${currentGrade}`;
+      questions = buildMixedExam(currentGrade);
+      stars = 40;
+    }
+
+    const generatedLesson = {
+      id: `gen-${packType}-g${currentGrade}-${Date.now()}`,
+      grade: currentGrade,
+      subject: packType === 'math-adv' ? 'nangcao' : 'toan',
+      subjectName: tag,
+      source: 'Máy sinh đề tự động KNTT',
+      isAdvanced: packType === 'math-adv',
+      isGenerated: true,
+      packType,
+      title,
+      desc: 'Bộ đề được sinh mới tự động với số liệu và câu hỏi ngẫu nhiên!',
+      stars,
+      theory: [
+        `Bộ đề gồm ${questions.length} câu hỏi mới hoàn toàn dành riêng cho Lớp ${currentGrade}.`,
+        'Mỗi lần bấm "Tạo đề mới", hệ thống sẽ đổi số liệu và trộn câu hỏi khác để bé luyện tập không bao giờ chán!'
+      ],
+      tip: '💡 Đọc kỹ đề bài, tính nháp cẩn thận rồi chọn đáp án đúng nhất để đạt 10/10 điểm nhé!',
+      questions
+    };
+
+    openLessonModal(generatedLesson);
+  }
+
+  function renderInfiniteView(ws) {
+    ws.innerHTML = `
+      <div class="games-lock-banner" style="background:linear-gradient(135deg,#eef2ff,#e0e7ff); border-color:#818cf8;">
+        <div>
+          <strong>⚡ Luyện Đề Vô Hạn Lớp ${currentGrade} — Không bao giờ hết bài!</strong>
+          <p style="font-size:0.9rem; color:#3730a3; margin-top:4px;">
+            Mỗi lần bấm vào, hệ thống tự động tạo ra <strong>10 câu hỏi mới tinh</strong> bám sát SGK Kết nối tri thức &amp; Nâng cao. Bé làm 100 lượt cũng không bị trùng số liệu!
+          </p>
+        </div>
+      </div>
+
+      <div class="games-grid">
+        <div class="game-card">
+          <div class="game-icon-box" style="background:#dbeafe;">🔢</div>
+          <h3>Toán SGK KNTT Vô Hạn</h3>
+          <p>Tự động sinh 10 bài toán cộng/trừ/nhân/chia, hình học, đo lường, phân số hoặc số thập phân chuẩn Lớp ${currentGrade}.</p>
+          <div class="card-meta-row"><span>⭐ +25 sao/đề • 10 câu mới</span></div>
+          <button class="btn btn-primary btn-block btn-start-gen" data-pack="math-sgk">⚡ Tạo đề Toán mới</button>
+        </div>
+
+        <div class="game-card" style="border-color:#fde68a; background:linear-gradient(180deg,#fff 75%,#fffbeb 100%);">
+          <div class="game-icon-box" style="background:#fef3c7;">🧠</div>
+          <h3>Toán Tư Duy Nâng Cao</h3>
+          <p>Tự động sinh 10 bài Toán tư duy logic, dãy số quy luật, tính ngược, Tổng–Tỉ, Gà–Chó, chuyển động chuẩn HSG Lớp ${currentGrade}.</p>
+          <div class="card-meta-row"><span>⭐ +35 sao/đề • 10 câu mới</span></div>
+          <button class="btn btn-warning btn-block btn-start-gen" data-pack="math-adv">🚀 Tạo đề Tư Duy mới</button>
+        </div>
+
+        <div class="game-card">
+          <div class="game-icon-box" style="background:#fce7f3;">✍️</div>
+          <h3>Tiếng Việt &amp; Nâng Cao</h3>
+          <p>Trộn ngẫu nhiên 10 câu chính tả, từ loại, từ ghép/láy, thành ngữ, biện pháp tu từ và câu ghép Lớp ${currentGrade}.</p>
+          <div class="card-meta-row"><span>⭐ +25 sao/đề • Trộn ngẫu nhiên</span></div>
+          <button class="btn btn-primary btn-block btn-start-gen" data-pack="tv-mix">✨ Trộn đề Tiếng Việt</button>
+        </div>
+
+        <div class="game-card" style="border-color:#86efac; background:linear-gradient(180deg,#fff 75%,#f0fdf4 100%);">
+          <div class="game-icon-box" style="background:#dcfce7;">📝</div>
+          <h3>Thi Thử Tổng Hợp (Thang 10)</h3>
+          <p>Đề thi thử 10 câu tổng hợp cả Toán SGK + Toán Tư Duy + Tiếng Việt + Khoa học/Tiếng Anh, chấm điểm thang 10 và xếp loại!</p>
+          <div class="card-meta-row"><span>⭐ +40 sao/đề • Chấm thang 10</span></div>
+          <button class="btn btn-success btn-block btn-start-gen" data-pack="mock-exam">🏆 Bắt đầu Thi Thử</button>
+        </div>
+      </div>
+    `;
+
+    ws.querySelectorAll('.btn-start-gen').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        startGeneratedPractice(btn.dataset.pack);
       });
     });
   }
