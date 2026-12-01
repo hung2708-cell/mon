@@ -18,8 +18,11 @@ window.App = (function () {
 
   // Lesson Modal Quiz state
   let activeLesson = null;
+  let activeQuestions = [];
   let quizIdx = 0;
   let quizCorrectCount = 0;
+  let quizCombo = 0;
+  let quizLifelines = 2; // 2 lượt trợ giúp 50:50 mỗi bài
   let quizAnswered = false;
   let examTimerInterval = null;
   let examTimeLeft = 0;
@@ -290,7 +293,7 @@ window.App = (function () {
                   <h3 class="card-title">${esc(l.title)}</h3>
                   <p class="card-desc">${esc(l.desc)}</p>
                   <div class="card-meta-row">
-                    <span>⭐ +${l.stars} sao • ${l.questions.length} câu hỏi</span>
+                    <span>⭐ +${l.stars} sao • ${Math.max(10, l.questions.length)} câu hỏi</span>
                     ${isDone ? '<span class="done-pill">✅ Đã hoàn thành</span>' : ''}
                   </div>
                   <button class="btn ${l.isAdvanced ? 'btn-warning' : 'btn-primary'} btn-block btn-open-lesson" data-lid="${l.id}">
@@ -367,7 +370,7 @@ window.App = (function () {
         stopExamTimer();
         toast('⏰ Đã hết thời gian làm bài thi thử!', 'warning');
         if (activeLesson) {
-          quizIdx = activeLesson.questions.length;
+          quizIdx = activeQuestions.length;
           renderLessonStep();
         }
       }
@@ -378,8 +381,13 @@ window.App = (function () {
     SoundFX.click();
     stopExamTimer();
     activeLesson = lesson;
+    activeQuestions = window.QuestionExpander
+      ? QuestionExpander.getExpandedQuestions(lesson, 10)
+      : lesson.questions;
     quizIdx = 0;
     quizCorrectCount = 0;
+    quizCombo = 0;
+    quizLifelines = 2;
     quizAnswered = false;
 
     document.getElementById('modal-lesson-tag').textContent = lesson.isGenerated
@@ -403,10 +411,10 @@ window.App = (function () {
     if (!l) return;
 
     // Finished all questions
-    if (quizIdx >= l.questions.length) {
+    if (quizIdx >= activeQuestions.length) {
       stopExamTimer();
       const user = AppStorage.getCurrentUser();
-      const passed = quizCorrectCount >= Math.ceil(l.questions.length / 2);
+      const passed = quizCorrectCount >= Math.ceil(activeQuestions.length / 2);
       let rewardHtml = '';
       if (passed) {
         const res = AppStorage.completeLesson(user.id, l.id, l.stars);
@@ -419,7 +427,7 @@ window.App = (function () {
           : `<p style="font-size:1rem; font-weight:700; color:#4f46e5; margin:10px 0;">⭐ Bé ôn tập rất chăm chỉ! (+${Math.max(2, Math.floor(l.stars / 4))} Sao)</p>`;
       }
 
-      const score10 = Math.round((quizCorrectCount / l.questions.length) * 100) / 10;
+      const score10 = Math.round((quizCorrectCount / activeQuestions.length) * 100) / 10;
       const gradeLabel = score10 >= 9 ? '🏆 Xuất sắc' : score10 >= 7.5 ? '🌟 Giỏi' : score10 >= 5 ? '👍 Khá' : '💪 Cần cố gắng thêm';
 
       body.innerHTML = `
@@ -427,13 +435,13 @@ window.App = (function () {
           <div class="big-emoji">${passed ? '🏆' : '💪'}</div>
           <h3>${passed ? 'Hoàn thành xuất sắc!' : 'Cố gắng thêm chút nữa nhé!'}</h3>
           <p style="margin-top:8px; font-size:1.05rem;">
-            Bé trả lời đúng <strong>${quizCorrectCount} / ${l.questions.length}</strong> câu hỏi • Điểm: <strong>${score10}/10</strong> (${gradeLabel})
+            Bé trả lời đúng <strong>${quizCorrectCount} / ${activeQuestions.length}</strong> câu hỏi • Điểm: <strong>${score10}/10</strong> (${gradeLabel})
           </p>
           ${rewardHtml}
           <div style="display:flex; gap:10px; justify-content:center; margin-top:20px; flex-wrap:wrap;">
             ${l.isGenerated
               ? `<button id="btn-new-gen-pack" class="btn btn-warning">🔄 Tạo bộ đề mới hoàn toàn</button>`
-              : `<button id="btn-retry-lesson" class="btn btn-outline">🔁 Làm lại bài này</button>`
+              : `<button id="btn-retry-lesson" class="btn btn-warning">🔄 Đổi 10 câu luyện tập mới</button>`
             }
             <button id="btn-go-games" class="btn btn-success">🎮 Giải trí với Trò chơi</button>
             <button id="btn-done-lesson" class="btn btn-primary">✅ Quay lại danh sách</button>
@@ -451,10 +459,7 @@ window.App = (function () {
       const retryBtn = body.querySelector('#btn-retry-lesson');
       if (retryBtn) {
         retryBtn.addEventListener('click', () => {
-          quizIdx = 0;
-          quizCorrectCount = 0;
-          quizAnswered = false;
-          renderLessonStep();
+          openLessonModal(l);
         });
       }
       body.querySelector('#btn-go-games').addEventListener('click', () => {
@@ -466,25 +471,38 @@ window.App = (function () {
       return;
     }
 
-    const q = l.questions[quizIdx];
+    const q = activeQuestions[quizIdx];
     const letters = ['A', 'B', 'C', 'D'];
 
     body.innerHTML = `
-      <div class="theory-box">
-        <h4>📘 Kiến thức trọng tâm (${esc(l.source)})</h4>
-        <ul class="theory-points">
-          ${l.theory.map(pt => `<li>${esc(pt)}</li>`).join('')}
-        </ul>
-        ${l.tip ? `<div class="theory-tip">${esc(l.tip)}</div>` : ''}
-      </div>
+      ${quizIdx === 0 ? `
+        <div class="theory-box">
+          <h4>📘 Kiến thức trọng tâm (${esc(l.source)})</h4>
+          <ul class="theory-points">
+            ${l.theory.map(pt => `<li>${esc(pt)}</li>`).join('')}
+          </ul>
+          ${l.tip ? `<div class="theory-tip">${esc(l.tip)}</div>` : ''}
+        </div>
+      ` : ''}
 
-      <div class="lesson-quiz-header">
-        <span>${l.timeLimitSeconds ? '📝 Thi thử bấm giờ' : '🎯 Thực hành vừa chơi vừa học'}</span>
-        <div style="display:flex; align-items:center; gap:8px;">
+      <div class="lesson-quiz-header" style="flex-wrap:wrap; gap:8px;">
+        <span>${l.timeLimitSeconds ? '📝 Thi thử bấm giờ' : '🎯 Vừa học vừa chơi'}</span>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          ${quizCombo >= 2 ? `<span class="pill-tag" style="background:#fef3c7; color:#b45309;">🔥 Combo x${quizCombo}</span>` : ''}
           ${l.timeLimitSeconds ? `<span id="exam-timer-badge" class="exam-timer-badge ${examTimeLeft <= 60 ? 'urgent' : ''}">⏱️ ${formatTimeMMSS(Math.max(0, examTimeLeft))}</span>` : ''}
-          <span>Câu ${quizIdx + 1} / ${l.questions.length}</span>
+          <span>Câu ${quizIdx + 1} / ${activeQuestions.length}</span>
         </div>
       </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+        <div class="progress-bar-track" style="flex:1; background:#e2e8f0; margin-bottom:0; height:8px;">
+          <div class="progress-bar-fill" style="width:${Math.round(((quizIdx) / activeQuestions.length) * 100)}%; background:linear-gradient(90deg,#6366f1,#ec4899);"></div>
+        </div>
+        <button type="button" id="btn-lifeline-5050" class="btn btn-outline btn-sm" ${quizLifelines <= 0 ? 'disabled' : ''} title="Loại bỏ 2 đáp án sai">
+          🎯 50:50 (${quizLifelines})
+        </button>
+      </div>
+
       <div class="quiz-question-text">${esc(q.q)}</div>
       <div class="quiz-options">
         ${q.opts.map((opt, idx) => `
@@ -497,11 +515,34 @@ window.App = (function () {
       <div id="lesson-quiz-feedback"></div>
     `;
 
+    // 50:50 Lifeline handler
+    const btn5050 = body.querySelector('#btn-lifeline-5050');
+    if (btn5050) {
+      btn5050.addEventListener('click', () => {
+        if (quizAnswered || quizLifelines <= 0) return;
+        quizLifelines--;
+        btn5050.disabled = true;
+        btn5050.textContent = `🎯 50:50 (${quizLifelines})`;
+        SoundFX.pop();
+        const wrongIndices = q.opts.map((_, i) => i).filter(i => i !== q.ans);
+        const toHide = PracticeGenerator.shuffle(wrongIndices).slice(0, 2);
+        toHide.forEach(idx => {
+          const optBtn = body.querySelector(`.quiz-opt-btn[data-idx="${idx}"]`);
+          if (optBtn) {
+            optBtn.disabled = true;
+            optBtn.style.opacity = '0.28';
+            optBtn.style.textDecoration = 'line-through';
+          }
+        });
+      });
+    }
+
     quizAnswered = false;
     body.querySelectorAll('.quiz-opt-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         if (quizAnswered) return;
         quizAnswered = true;
+        if (btn5050) btn5050.disabled = true;
         const chosen = Number(btn.dataset.idx);
         const isCorrect = chosen === q.ans;
 
@@ -511,21 +552,28 @@ window.App = (function () {
           else if (i === chosen && !isCorrect) b.classList.add('wrong');
         });
 
+        let comboText = '';
         if (isCorrect) {
           quizCorrectCount++;
+          quizCombo++;
           SoundFX.correct();
+          if (quizCombo >= 3) {
+            comboText = ` 🔥 Chuỗi ${quizCombo} câu đúng liên tiếp!`;
+            if (quizCombo % 3 === 0) launchConfetti();
+          }
         } else {
+          quizCombo = 0;
           SoundFX.wrong();
         }
 
         const fb = body.querySelector('#lesson-quiz-feedback');
         fb.innerHTML = `
           <div class="explain-box ${isCorrect ? 'correct' : 'wrong'}">
-            <strong>${isCorrect ? '🎉 Chính xác!' : '😅 Chưa đúng rồi!'}</strong> ${esc(q.explain)}
+            <strong>${isCorrect ? '🎉 Chính xác!' + comboText : '😅 Chưa đúng rồi!'}</strong> ${esc(q.explain)}
           </div>
           <div style="text-align:right; margin-top:14px;">
             <button id="btn-next-q" class="btn btn-primary">
-              ${quizIdx + 1 < l.questions.length ? 'Câu tiếp theo ➡️' : 'Xem kết quả 🏆'}
+              ${quizIdx + 1 < activeQuestions.length ? 'Câu tiếp theo ➡️' : 'Xem kết quả 🏆'}
             </button>
           </div>
         `;
