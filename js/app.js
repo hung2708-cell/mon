@@ -377,12 +377,12 @@ window.App = (function () {
     }, 1000);
   }
 
-  function openLessonModal(lesson) {
+  function openLessonModal(lesson, forceFresh = false) {
     SoundFX.click();
     stopExamTimer();
     activeLesson = lesson;
     activeQuestions = window.QuestionExpander
-      ? QuestionExpander.getExpandedQuestions(lesson, 10)
+      ? QuestionExpander.getExpandedQuestions(lesson, 10, forceFresh)
       : lesson.questions;
     quizIdx = 0;
     quizCorrectCount = 0;
@@ -459,7 +459,7 @@ window.App = (function () {
       const retryBtn = body.querySelector('#btn-retry-lesson');
       if (retryBtn) {
         retryBtn.addEventListener('click', () => {
-          openLessonModal(l);
+          openLessonModal(l, true);
         });
       }
       body.querySelector('#btn-go-games').addEventListener('click', () => {
@@ -588,12 +588,24 @@ window.App = (function () {
 
   // ---------------- VIEW 2.5: INFINITE PRACTICE & MOCK EXAM ----------------
   function buildVietnamesePool(grade, count = 10) {
+    const dynamicTV = window.MultiSubjectRandom
+      ? MultiSubjectRandom.generateVietnameseQuestions(grade, count)
+      : [];
     const extra = window.TV_BANK?.[grade] || [];
     const fromLessons = AppStorage.getLessonsForGrade(grade)
       .filter(l => l.subject === 'tiengviet' || l.subjectName.toLowerCase().includes('tiếng việt'))
       .flatMap(l => l.questions || []);
-    const merged = PracticeGenerator.shuffle([...extra, ...fromLessons]);
-    return merged.slice(0, Math.min(count, merged.length));
+    const merged = PracticeGenerator.shuffle([...dynamicTV, ...extra, ...fromLessons]);
+    const unique = [];
+    const seen = new Set();
+    for (const q of merged) {
+      if (unique.length >= count) break;
+      if (!seen.has(q.q)) {
+        seen.add(q.q);
+        unique.push(window.MultiSubjectRandom ? MultiSubjectRandom.shuffleOptions(q) : q);
+      }
+    }
+    return unique;
   }
 
   function buildSubjectPool(grade, subjects, count = 10) {
@@ -650,7 +662,9 @@ window.App = (function () {
     } else if (packType === 'english-mix') {
       title = `🇬🇧 Thi Thử Tiếng Anh Global Success Lớp ${currentGrade}`;
       tag = `Thi thử Tiếng Anh • Lớp ${currentGrade}`;
-      questions = buildSubjectPool(currentGrade, ['tienganh'], 10);
+      questions = window.MultiSubjectRandom
+        ? MultiSubjectRandom.generateEnglishQuestions(currentGrade, 10)
+        : buildSubjectPool(currentGrade, ['tienganh'], 10);
       stars = 25;
       timeLimitSeconds = 15 * 60;
     } else if (packType === 'skills-mix') {

@@ -158,77 +158,110 @@ window.QuestionExpander = (function () {
     return copy;
   }
 
-  function getExpandedQuestions(lesson, targetCount = 10) {
-    // Generated exams already have their exact 10 or 15 questions
-    if (lesson.isGenerated) return lesson.questions;
+  const seenHistory = {}; // lessonId -> Set of recently shown question strings
 
-    const base = (lesson.questions || []).slice();
-    const seen = new Set(base.map(x => x.q));
+  function getExpandedQuestions(lesson, targetCount = 10, forceFresh = false) {
+    // Generated exams already have their exact fresh questions
+    if (lesson.isGenerated) {
+      return lesson.questions.map(q => window.MultiSubjectRandom ? MultiSubjectRandom.shuffleOptions(q) : q);
+    }
+
     const grade = Number(lesson.grade) || 1;
-    const needed = Math.max(0, targetCount - base.length);
-    if (needed === 0) return base;
+    const lessonId = lesson.id;
+    if (!seenHistory[lessonId]) seenHistory[lessonId] = new Set();
+    const seenBefore = seenHistory[lessonId];
 
-    let extraPool = [];
+    // If replaying (forceFresh or already played once), prioritize brand-new random questions!
+    const isReplay = forceFresh || seenBefore.size > 0;
 
-    // 1. Math & Logic Math lessons -> dynamically generate fresh questions!
+    const base = shuffle((lesson.questions || []).slice());
+    let dynamicPool = [];
+
     const isMathLike =
       lesson.subject === 'toan' ||
       (lesson.isAdvanced && lesson.subjectName.toLowerCase().includes('toán'));
+    const isVietnameseLike =
+      lesson.subject === 'tiengviet' ||
+      (lesson.isAdvanced && lesson.subjectName.toLowerCase().includes('tiếng việt'));
+    const isEnglish = lesson.subject === 'tienganh';
 
     if (isMathLike && window.PracticeGenerator) {
       const mode = lesson.isAdvanced ? 'adv' : 'sgk';
-      const generated = window.PracticeGenerator.generateMathSet(grade, mode, needed + 4);
-      extraPool.push(...generated);
-    }
-    // 2. Vietnamese & Advanced Vietnamese lessons
-    else if (
-      lesson.subject === 'tiengviet' ||
-      (lesson.isAdvanced && lesson.subjectName.toLowerCase().includes('tiếng việt'))
-    ) {
+      dynamicPool = window.PracticeGenerator.generateMathSet(grade, mode, targetCount + 6);
+    } else if (isVietnameseLike && window.MultiSubjectRandom) {
+      const generatedTV = window.MultiSubjectRandom.generateVietnameseQuestions(grade, targetCount + 6);
       const tvBank = window.TV_BANK?.[grade] || [];
       const fromOtherTV = (window.CURRICULUM_DATA[grade]?.lessons || [])
         .filter(l => l.id !== lesson.id && (l.subject === 'tiengviet' || l.subjectName.toLowerCase().includes('tiếng việt')))
         .flatMap(l => l.questions || []);
-      extraPool.push(...shuffle([...tvBank, ...fromOtherTV]));
-    }
-    // 3. Other subjects (English, Science/History, Ethics, IT, Arts, PE)
-    else {
+      dynamicPool = shuffle([...generatedTV, ...tvBank, ...fromOtherTV]);
+    } else if (isEnglish && window.MultiSubjectRandom) {
+      const generatedEN = window.MultiSubjectRandom.generateEnglishQuestions(grade, targetCount + 6);
+      const enBank = EXTRA_BANKS.tienganh[grade] || [];
+      dynamicPool = shuffle([...generatedEN, ...enBank]);
+    } else {
       const subj = lesson.subject;
       const bank = EXTRA_BANKS[subj];
       if (Array.isArray(bank)) {
-        extraPool.push(...shuffle(bank));
-      } else if (bank && bank[grade]) {
-        extraPool.push(...shuffle(bank[grade]));
+        dynamicPool.push(...shuffle(bank));
+      } else if (bank) {
+        if (bank[grade]) dynamicPool.push(...shuffle(bank[grade]));
+        // Also add neighboring grade questions of same subject for rich variety on replay
+        Object.keys(bank).forEach(gKey => {
+          if (Number(gKey) !== grade) dynamicPool.push(...shuffle(bank[gKey]));
+        });
       }
-      // Also pull related questions of the same subject in the same grade
-      const sameGradeSubj = (window.CURRICULUM_DATA[grade]?.lessons || [])
-        .filter(l => l.id !== lesson.id && l.subject === subj)
-        .flatMap(l => l.questions || []);
-      extraPool.push(...shuffle(sameGradeSubj));
+      // Pull related questions of the same subject across grades
+      [1, 2, 3, 4, 5].forEach(g => {
+        const related = (window.CURRICULUM_DATA[g]?.lessons || [])
+          .filter(l => l.id !== lesson.id && l.subject === subj)
+          .flatMap(l => l.questions || []);
+        dynamicPool.push(...related);
+      });
+      dynamicPool = shuffle(dynamicPool);
     }
 
-    // Fallback: if still fewer than targetCount, pull fun riddles for this grade!
-    const result = [...base];
-    for (const q of extraPool) {
+    // Build candidate list:
+    // - On replay: dynamic fresh questions FIRST, unseen before seen!
+    // - On first play: 2 core questions + dynamic/shuffled questions, then shuffle whole deck!
+    let candidates = isReplay
+      ? [...dynamicPool, ...base]
+      : [...base.slice(0, 3), ...dynamicPool, ...base.slice(3)];
+
+    // Partition into unseen vs seen so replaying NEVER repeats the same questions if new ones exist
+    const unseen = candidates.filter(q => q && q.q && !seenBefore.has(q.q));
+    const seen = candidates.filter(q => q && q.q && seenBefore.has(q.q));
+    const ordered = [...unseen, ...shuffle(seen)];
+
+    const result = [];
+    const pickedTexts = new Set();
+    for (const q of ordered) {
       if (result.length >= targetCount) break;
-      if (q && q.q && !seen.has(q.q)) {
-        seen.add(q.q);
-        result.push(q);
+      if (!pickedTexts.has(q.q)) {
+        pickedTexts.add(q.q);
+        result.push(window.MultiSubjectRandom ? MultiSubjectRandom.shuffleOptions(q) : q);
       }
     }
 
+    // Fallback to riddles if somehow still short
     if (result.length < targetCount && window.RIDDLES_DATA) {
       const riddles = shuffle(window.RIDDLES_DATA.filter(r => Number(r.grade) === grade));
       for (const r of riddles) {
         if (result.length >= targetCount) break;
-        if (!seen.has(r.q)) {
-          seen.add(r.q);
-          result.push({ q: `🧩 [Đố vui thưởng] ${r.q}`, opts: r.opts, ans: r.ans, explain: r.explain });
+        const rq = `🧩 [Đố vui thưởng] ${r.q}`;
+        if (!pickedTexts.has(rq)) {
+          pickedTexts.add(rq);
+          const obj = { q: rq, opts: r.opts, ans: r.ans, explain: r.explain };
+          result.push(window.MultiSubjectRandom ? MultiSubjectRandom.shuffleOptions(obj) : obj);
         }
       }
     }
 
-    return result;
+    // Record newly shown questions into history (reset if history grows huge)
+    if (seenBefore.size > 40) seenBefore.clear();
+    result.forEach(q => seenBefore.add(q.q));
+
+    return shuffle(result);
   }
 
   return { getExpandedQuestions };
