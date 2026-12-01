@@ -689,14 +689,14 @@ button, input, select, textarea {
 .mode-tab {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 12px 20px;
+  gap: 6px;
+  padding: 11px 15px;
   border: none;
   border-radius: 16px 16px 0 0;
   background: rgba(255, 255, 255, 0.2);
   color: #fff;
   font-weight: 800;
-  font-size: 0.96rem;
+  font-size: 0.9rem;
   cursor: pointer;
   white-space: nowrap;
   transition: all 0.18s ease;
@@ -846,7 +846,37 @@ button, input, select, textarea {
 .subj-tiengviet { background: #fce7f3; color: #be185d; }
 .subj-tienganh { background: #ede9fe; color: #6d28d9; }
 .subj-khoahoc { background: #dcfce7; color: #15803d; }
+.subj-daoduc { background: #ffe4e6; color: #be123c; }
+.subj-tinhoc { background: #e0f2fe; color: #0369a1; }
+.subj-nghethuat { background: #fae8ff; color: #a21caf; }
+.subj-gdtc { background: #ffedd5; color: #c2410c; }
 .subj-nangcao { background: #fef3c7; color: #b45309; }
+
+/* Exam Timer Badge */
+.exam-timer-badge {
+  background: #e0e7ff;
+  color: #3730a3;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.exam-timer-badge.urgent {
+  background: #fee2e2;
+  color: #dc2626;
+  animation: pulseUrgent 1s infinite;
+}
+
+@keyframes pulseUrgent {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+/* Mobile Bottom Nav (Hidden on Desktop) */
+.mobile-bottom-nav {
+  display: none;
+}
 
 .source-tag {
   font-size: 0.74rem;
@@ -1582,38 +1612,300 @@ button, input, select, textarea {
   color: var(--text-muted);
 }
 
-/* Responsive */
+/* Responsive & Mobile-First Phone Optimization */
 @media (max-width: 900px) {
   .admin-grid-2 {
     grid-template-columns: 1fr;
-  }
-  .app-header {
-    justify-content: center;
   }
   .quick-login-grid {
     grid-template-columns: repeat(2, 1fr);
   }
 }
 
-@media (max-width: 600px) {
-  .banner-info h2 {
-    font-size: 1.55rem;
+@media (max-width: 768px) {
+  body {
+    -webkit-tap-highlight-color: transparent;
   }
+
+  /* Compact Mobile Header: Row 1 (Brand + Controls), Row 2 (Scrollable Grade Pills) */
+  .app-header {
+    padding: 8px 12px;
+    gap: 8px;
+    justify-content: space-between;
+  }
+
+  .header-left { order: 1; }
+  .header-right { order: 2; gap: 6px; }
+  .header-center {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .header-center::-webkit-scrollbar { display: none; }
+
+  .brand-icon { width: 36px; height: 36px; font-size: 1.5rem; border-radius: 10px; }
+  .brand-title { font-size: 0.98rem; }
+  .brand-sub { display: none; }
+
+  .user-profile-pill { display: none; }
+  .user-stats-pill { padding: 4px 10px; font-size: 0.85rem; }
+  .icon-btn { width: 36px; height: 36px; font-size: 1rem; border-radius: 10px; }
+  .btn-admin { padding: 6px 10px; font-size: 0.78rem; }
+
+  .grade-tabs {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .grade-tab {
+    padding: 7px 13px;
+    font-size: 0.86rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* Compact Mobile Banner */
+  .grade-banner {
+    padding: 16px 14px 18px;
+  }
+
+  .banner-content {
+    margin-bottom: 0;
+    gap: 12px;
+  }
+
+  .banner-info h2 {
+    font-size: 1.38rem;
+  }
+
+  .banner-info p {
+    font-size: 0.86rem;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .banner-progress-card {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    padding: 12px 14px;
+  }
+
+  /* Replace top mode tabs with fixed Bottom Nav on phones */
+  .mode-tabs-wrap {
+    display: none;
+  }
+
+  .mobile-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 400;
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(14px);
+    border-top: 1px solid var(--border-soft);
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.08);
+  }
+
+  .mobile-nav-btn {
+    border: none;
+    background: transparent;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 2px;
+    border-radius: 10px;
+    color: #64748b;
+    font-weight: 800;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .mobile-nav-btn .m-ic {
+    font-size: 1.25rem;
+    line-height: 1;
+  }
+
+  .mobile-nav-btn .m-tx {
+    font-size: 0.66rem;
+    white-space: nowrap;
+  }
+
+  .mobile-nav-btn.active {
+    color: #4f46e5;
+    background: #eef2ff;
+  }
+
+  /* Workspace spacing for Bottom Nav */
+  .workspace {
+    padding: 16px 12px 92px;
+  }
+
+  .toast-container {
+    bottom: 76px;
+    right: 12px;
+    left: 12px;
+    max-width: none;
+  }
+
+  /* Horizontally scrollable Subject Filter Pills on phones */
+  .section-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .filter-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+  }
+  .filter-pills::-webkit-scrollbar { display: none; }
+
+  .filter-pill {
+    white-space: nowrap;
+    flex-shrink: 0;
+    padding: 8px 14px;
+    font-size: 0.84rem;
+  }
+
+  .search-box {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .cards-grid,
+  .games-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .lesson-card,
+  .game-card {
+    padding: 16px;
+    border-radius: 18px;
+  }
+
+  /* Larger thumb-friendly quiz buttons & modals */
+  .quiz-options {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .quiz-opt-btn {
+    min-height: 50px;
+    padding: 13px 14px;
+    font-size: 0.96rem;
+  }
+
+  .modal {
+    padding: 0;
+    align-items: flex-end;
+  }
+
+  .modal-dialog {
+    max-height: 94vh;
+    border-radius: 22px 22px 0 0;
+  }
+
+  .modal-header {
+    padding: 14px 16px;
+  }
+
+  .modal-title-wrap h3 {
+    font-size: 1.12rem;
+  }
+
+  .modal-body {
+    padding: 16px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .riddle-card {
+    padding: 18px 16px;
+  }
+
+  .riddle-question {
+    font-size: 1.2rem;
+  }
+
+  /* Mobile Mini-games */
+  .game-canvas {
+    width: 100%;
+    height: auto;
+  }
+
   .memory-grid {
     grid-template-columns: repeat(4, 1fr);
     gap: 8px;
+    width: 100%;
   }
+
   .memory-card {
-    height: 74px;
-    font-size: 1.1rem;
+    height: 76px;
+    font-size: 1rem;
+    border-radius: 12px;
   }
+
   .mole-grid {
-    grid-template-columns: repeat(3, 86px);
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    padding: 14px;
+    width: 100%;
+    max-width: 330px;
+  }
+
+  .mole-hole {
+    width: auto;
+    height: 82px;
+    font-size: 2.1rem;
+  }
+
+  .dpad-controls {
+    grid-template-columns: repeat(3, 62px);
     gap: 10px;
   }
-  .mole-hole {
-    width: 86px;
-    height: 78px;
-    font-size: 2rem;
+
+  .dpad-btn {
+    height: 54px;
+    font-size: 1.4rem;
+  }
+
+  /* Login screen mobile */
+  .login-screen {
+    padding: 14px;
+  }
+
+  .login-card {
+    padding: 24px 18px;
+    border-radius: 22px;
+  }
+
+  .login-header h1 {
+    font-size: 1.5rem;
+  }
+
+  /* Compact tables */
+  .lb-table th,
+  .lb-table td,
+  .admin-table th,
+  .admin-table td {
+    padding: 8px 6px;
+    font-size: 0.8rem;
   }
 }

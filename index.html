@@ -2,7 +2,10 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#6366f1" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>Vườn Tri Thức Tiểu Học – Vừa Chơi Vừa Học Lớp 1 đến Lớp 5</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -173,6 +176,34 @@
     <main id="workspace" class="workspace">
       <!-- Rendered dynamically by app.js -->
     </main>
+
+    <!-- Mobile Bottom Navigation Bar (Visible on Phones <= 768px) -->
+    <nav class="mobile-bottom-nav" aria-label="Điều hướng nhanh trên điện thoại">
+      <button class="mobile-nav-btn active" data-mode="lessons">
+        <span class="m-ic">📖</span>
+        <span class="m-tx">Học SGK</span>
+      </button>
+      <button class="mobile-nav-btn" data-mode="advanced">
+        <span class="m-ic">🏆</span>
+        <span class="m-tx">Nâng cao</span>
+      </button>
+      <button class="mobile-nav-btn" data-mode="infinite">
+        <span class="m-ic">⚡</span>
+        <span class="m-tx">Thi thử</span>
+      </button>
+      <button class="mobile-nav-btn" data-mode="riddles">
+        <span class="m-ic">🧩</span>
+        <span class="m-tx">Đố vui</span>
+      </button>
+      <button class="mobile-nav-btn" data-mode="games">
+        <span class="m-ic">🎮</span>
+        <span class="m-tx">Trò chơi</span>
+      </button>
+      <button class="mobile-nav-btn" data-mode="leaderboard">
+        <span class="m-ic">🌟</span>
+        <span class="m-tx">Bảng vàng</span>
+      </button>
+    </nav>
   </div>
 
   <!-- ================= LESSON / QUIZ MODAL ================= -->
@@ -240,6 +271,7 @@
   <script src="js/data-kntt-1-2.js"></script>
   <script src="js/data-kntt-3-4.js"></script>
   <script src="js/data-kntt-5.js"></script>
+  <script src="js/data-all-subjects.js"></script>
   <script src="js/data-quizzes.js"></script>
   <script src="js/data-bank-tv-riddles.js"></script>
   <script src="js/generator.js"></script>

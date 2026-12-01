@@ -21,6 +21,8 @@ window.App = (function () {
   let quizIdx = 0;
   let quizCorrectCount = 0;
   let quizAnswered = false;
+  let examTimerInterval = null;
+  let examTimeLeft = 0;
 
   function esc(str) {
     return String(str ?? '')
@@ -196,7 +198,7 @@ window.App = (function () {
       currentGrade = Number(user.grade);
     }
 
-    document.querySelectorAll('.mode-tab').forEach(t => {
+    document.querySelectorAll('.mode-tab, .mobile-nav-btn').forEach(t => {
       t.classList.toggle('active', t.dataset.mode === currentMode);
     });
 
@@ -248,11 +250,15 @@ window.App = (function () {
       `
       : `
         <div class="filter-pills">
-          <button class="filter-pill ${subjectFilter === 'all' ? 'active' : ''}" data-subj="all">📚 Tất cả môn</button>
+          <button class="filter-pill ${subjectFilter === 'all' ? 'active' : ''}" data-subj="all">📚 Tất cả</button>
           <button class="filter-pill ${subjectFilter === 'toan' ? 'active' : ''}" data-subj="toan">🔢 Toán</button>
           <button class="filter-pill ${subjectFilter === 'tiengviet' ? 'active' : ''}" data-subj="tiengviet">✍️ Tiếng Việt</button>
           <button class="filter-pill ${subjectFilter === 'tienganh' ? 'active' : ''}" data-subj="tienganh">🇬🇧 Tiếng Anh</button>
-          <button class="filter-pill ${subjectFilter === 'khoahoc' ? 'active' : ''}" data-subj="khoahoc">🌍 Khoa học / LS-ĐL</button>
+          <button class="filter-pill ${subjectFilter === 'khoahoc' ? 'active' : ''}" data-subj="khoahoc">🌍 KH / LS-ĐL</button>
+          <button class="filter-pill ${subjectFilter === 'daoduc' ? 'active' : ''}" data-subj="daoduc">❤️ Đạo đức</button>
+          <button class="filter-pill ${subjectFilter === 'tinhoc' ? 'active' : ''}" data-subj="tinhoc">💻 Tin &amp; CN</button>
+          <button class="filter-pill ${subjectFilter === 'nghethuat' ? 'active' : ''}" data-subj="nghethuat">🎨 Nghệ thuật</button>
+          <button class="filter-pill ${subjectFilter === 'gdtc' ? 'active' : ''}" data-subj="gdtc">🏃 GDTC &amp; TN</button>
           <button class="filter-pill ${subjectFilter === 'de' ? 'active' : ''}" data-subj="de">📝 Bộ đề KNTT</button>
         </div>
       `;
@@ -333,22 +339,60 @@ window.App = (function () {
     });
   }
 
-  // ---------------- LESSON MODAL (THEORY + QUIZ) ----------------
+  // ---------------- LESSON MODAL (THEORY + QUIZ + EXAM TIMER) ----------------
+  function stopExamTimer() {
+    if (examTimerInterval) {
+      clearInterval(examTimerInterval);
+      examTimerInterval = null;
+    }
+  }
+
+  function formatTimeMMSS(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function startExamTimer(seconds) {
+    stopExamTimer();
+    examTimeLeft = seconds;
+    examTimerInterval = setInterval(() => {
+      examTimeLeft--;
+      const el = document.getElementById('exam-timer-badge');
+      if (el) {
+        el.textContent = `⏱️ ${formatTimeMMSS(Math.max(0, examTimeLeft))}`;
+        if (examTimeLeft <= 60) el.classList.add('urgent');
+      }
+      if (examTimeLeft <= 0) {
+        stopExamTimer();
+        toast('⏰ Đã hết thời gian làm bài thi thử!', 'warning');
+        if (activeLesson) {
+          quizIdx = activeLesson.questions.length;
+          renderLessonStep();
+        }
+      }
+    }, 1000);
+  }
+
   function openLessonModal(lesson) {
     SoundFX.click();
+    stopExamTimer();
     activeLesson = lesson;
     quizIdx = 0;
     quizCorrectCount = 0;
     quizAnswered = false;
 
-    document.getElementById('modal-lesson-tag').textContent =
-      `${lesson.subjectName} • Lớp ${lesson.grade}${lesson.isAdvanced ? ' • Nâng Cao' : ''}`;
+    document.getElementById('modal-lesson-tag').textContent = lesson.isGenerated
+      ? lesson.subjectName
+      : `${lesson.subjectName} • Lớp ${lesson.grade}${lesson.isAdvanced ? ' • Nâng Cao' : ''}`;
     document.getElementById('modal-lesson-title').textContent = lesson.title;
     document.getElementById('lesson-modal').classList.remove('hidden');
+    if (lesson.timeLimitSeconds) startExamTimer(lesson.timeLimitSeconds);
     renderLessonStep();
   }
 
   function closeLessonModal() {
+    stopExamTimer();
     document.getElementById('lesson-modal').classList.add('hidden');
     activeLesson = null;
   }
@@ -360,6 +404,7 @@ window.App = (function () {
 
     // Finished all questions
     if (quizIdx >= l.questions.length) {
+      stopExamTimer();
       const user = AppStorage.getCurrentUser();
       const passed = quizCorrectCount >= Math.ceil(l.questions.length / 2);
       let rewardHtml = '';
@@ -434,8 +479,11 @@ window.App = (function () {
       </div>
 
       <div class="lesson-quiz-header">
-        <span>🎯 Thực hành vừa chơi vừa học</span>
-        <span>Câu ${quizIdx + 1} / ${l.questions.length}</span>
+        <span>${l.timeLimitSeconds ? '📝 Thi thử bấm giờ' : '🎯 Thực hành vừa chơi vừa học'}</span>
+        <div style="display:flex; align-items:center; gap:8px;">
+          ${l.timeLimitSeconds ? `<span id="exam-timer-badge" class="exam-timer-badge ${examTimeLeft <= 60 ? 'urgent' : ''}">⏱️ ${formatTimeMMSS(Math.max(0, examTimeLeft))}</span>` : ''}
+          <span>Câu ${quizIdx + 1} / ${l.questions.length}</span>
+        </div>
       </div>
       <div class="quiz-question-text">${esc(q.q)}</div>
       <div class="quiz-options">
@@ -500,15 +548,29 @@ window.App = (function () {
     return merged.slice(0, Math.min(count, merged.length));
   }
 
-  function buildMixedExam(grade) {
-    const mathSgk = PracticeGenerator.generateMathSet(grade, 'sgk', 4);
-    const mathAdv = PracticeGenerator.generateMathSet(grade, 'adv', 2);
+  function buildSubjectPool(grade, subjects, count = 10) {
+    const fromGrade = AppStorage.getLessonsForGrade(grade)
+      .filter(l => subjects.includes(l.subject))
+      .flatMap(l => l.questions || []);
+    let pool = [...fromGrade];
+    if (pool.length < count) {
+      // Pull related elementary questions from neighboring grades if needed
+      [1, 2, 3, 4, 5].forEach(g => {
+        if (g === grade) return;
+        const more = AppStorage.getLessonsForGrade(g)
+          .filter(l => subjects.includes(l.subject))
+          .flatMap(l => l.questions || []);
+        pool.push(...more);
+      });
+    }
+    return PracticeGenerator.shuffle(pool).slice(0, Math.min(count, pool.length));
+  }
+
+  function buildMixedExam(grade, total = 15) {
+    const mathSgk = PracticeGenerator.generateMathSet(grade, 'sgk', 5);
+    const mathAdv = PracticeGenerator.generateMathSet(grade, 'adv', 3);
     const tvQs = buildVietnamesePool(grade, 3);
-    const otherQs = PracticeGenerator.shuffle(
-      AppStorage.getLessonsForGrade(grade)
-        .filter(l => l.subject === 'tienganh' || l.subject === 'khoahoc')
-        .flatMap(l => l.questions || [])
-    ).slice(0, 1);
+    const otherQs = buildSubjectPool(grade, ['tienganh', 'khoahoc', 'daoduc', 'tinhoc', 'nghethuat', 'gdtc'], total - 11);
     return PracticeGenerator.shuffle([...mathSgk, ...mathAdv, ...tvQs, ...otherQs]);
   }
 
@@ -517,27 +579,44 @@ window.App = (function () {
     let tag = '';
     let questions = [];
     let stars = 25;
+    let timeLimitSeconds = 0;
 
     if (packType === 'math-sgk') {
-      title = `⚡ Luyện Toán KNTT Lớp ${currentGrade} (Đề mới ngẫu nhiên)`;
-      tag = `Toán KNTT • Lớp ${currentGrade} • Vô hạn`;
+      title = `🔢 Thi Thử Toán KNTT Lớp ${currentGrade} (Đề mới)`;
+      tag = `Thi thử Toán • Lớp ${currentGrade}`;
       questions = PracticeGenerator.generateMathSet(currentGrade, 'sgk', 10);
       stars = 25;
+      timeLimitSeconds = 15 * 60;
     } else if (packType === 'math-adv') {
-      title = `🧠 Luyện Toán Tư Duy Lớp ${currentGrade} (Đề mới ngẫu nhiên)`;
-      tag = `Toán Tư Duy • Lớp ${currentGrade} • Nâng cao`;
+      title = `🧠 Thi Thử HSG Toán Tư Duy Lớp ${currentGrade}`;
+      tag = `Thi thử HSG • Lớp ${currentGrade}`;
       questions = PracticeGenerator.generateMathSet(currentGrade, 'adv', 10);
       stars = 35;
+      timeLimitSeconds = 20 * 60;
     } else if (packType === 'tv-mix') {
-      title = `✍️ Luyện Tiếng Việt & Nâng Cao Lớp ${currentGrade} (Trộn đề)`;
-      tag = `Tiếng Việt KNTT • Lớp ${currentGrade}`;
+      title = `✍️ Thi Thử Tiếng Việt & Nâng Cao Lớp ${currentGrade}`;
+      tag = `Thi thử Tiếng Việt • Lớp ${currentGrade}`;
       questions = buildVietnamesePool(currentGrade, 10);
       stars = 25;
+      timeLimitSeconds = 15 * 60;
+    } else if (packType === 'english-mix') {
+      title = `🇬🇧 Thi Thử Tiếng Anh Global Success Lớp ${currentGrade}`;
+      tag = `Thi thử Tiếng Anh • Lớp ${currentGrade}`;
+      questions = buildSubjectPool(currentGrade, ['tienganh'], 10);
+      stars = 25;
+      timeLimitSeconds = 15 * 60;
+    } else if (packType === 'skills-mix') {
+      title = `🌟 Thi Thử Đạo đức – Tin học – Nghệ thuật – Kỹ năng Lớp ${currentGrade}`;
+      tag = `Thi thử Toàn diện • Lớp ${currentGrade}`;
+      questions = buildSubjectPool(currentGrade, ['daoduc', 'tinhoc', 'nghethuat', 'gdtc', 'khoahoc'], 10);
+      stars = 25;
+      timeLimitSeconds = 15 * 60;
     } else {
-      title = `📝 Đề Thi Thử Tổng Hợp Lớp ${currentGrade} (Thang điểm 10)`;
-      tag = `Thi thử KNTT • Lớp ${currentGrade}`;
-      questions = buildMixedExam(currentGrade);
-      stars = 40;
+      title = `📝 Đề Thi Thử Tổng Hợp 15 Câu Lớp ${currentGrade} (Tất cả môn)`;
+      tag = `Thi thử Tổng hợp • Lớp ${currentGrade}`;
+      questions = buildMixedExam(currentGrade, 15);
+      stars = 45;
+      timeLimitSeconds = 20 * 60;
     }
 
     const generatedLesson = {
@@ -545,18 +624,19 @@ window.App = (function () {
       grade: currentGrade,
       subject: packType === 'math-adv' ? 'nangcao' : 'toan',
       subjectName: tag,
-      source: 'Máy sinh đề tự động KNTT',
+      source: 'Đề thi thử vô hạn KNTT',
       isAdvanced: packType === 'math-adv',
       isGenerated: true,
       packType,
+      timeLimitSeconds,
       title,
-      desc: 'Bộ đề được sinh mới tự động với số liệu và câu hỏi ngẫu nhiên!',
+      desc: 'Đề thi thử được sinh mới tự động với đồng hồ bấm giờ và chấm điểm thang 10!',
       stars,
       theory: [
-        `Bộ đề gồm ${questions.length} câu hỏi mới hoàn toàn dành riêng cho Lớp ${currentGrade}.`,
-        'Mỗi lần bấm "Tạo đề mới", hệ thống sẽ đổi số liệu và trộn câu hỏi khác để bé luyện tập không bao giờ chán!'
+        `Đề thi gồm ${questions.length} câu hỏi chuẩn Lớp ${currentGrade} • Thời gian: ${Math.round(timeLimitSeconds / 60)} phút.`,
+        'Bấm "Tạo bộ đề mới hoàn toàn" sau khi nộp bài để thi tiếp đề mới không giới hạn!'
       ],
-      tip: '💡 Đọc kỹ đề bài, tính nháp cẩn thận rồi chọn đáp án đúng nhất để đạt 10/10 điểm nhé!',
+      tip: '💡 Bình tĩnh đọc kỹ đề bài, kiểm tra lại phép tính trước khi bấm chọn đáp án nhé!',
       questions
     };
 
@@ -567,44 +647,60 @@ window.App = (function () {
     ws.innerHTML = `
       <div class="games-lock-banner" style="background:linear-gradient(135deg,#eef2ff,#e0e7ff); border-color:#818cf8;">
         <div>
-          <strong>⚡ Luyện Đề Vô Hạn Lớp ${currentGrade} — Không bao giờ hết bài!</strong>
+          <strong>⚡ Trung Tâm Thi Thử &amp; Luyện Đề Vô Hạn Lớp ${currentGrade}</strong>
           <p style="font-size:0.9rem; color:#3730a3; margin-top:4px;">
-            Mỗi lần bấm vào, hệ thống tự động tạo ra <strong>10 câu hỏi mới tinh</strong> bám sát SGK Kết nối tri thức &amp; Nâng cao. Bé làm 100 lượt cũng không bị trùng số liệu!
+            Có đồng hồ bấm giờ ⏱️, chấm điểm thang 10 và tự động tạo đề mới hoàn toàn mỗi lượt — bé luyện cả năm cũng không bao giờ hết đề!
           </p>
         </div>
       </div>
 
       <div class="games-grid">
+        <div class="game-card" style="border-color:#86efac; background:linear-gradient(180deg,#fff 75%,#f0fdf4 100%);">
+          <div class="game-icon-box" style="background:#dcfce7;">📝</div>
+          <h3>Thi Thử Tổng Hợp (15 câu)</h3>
+          <p>Trộn đủ Toán SGK + Toán Tư Duy + Tiếng Việt + Tiếng Anh + Khoa học/Đạo đức/Tin học. Bấm giờ 20 phút, chấm thang 10!</p>
+          <div class="card-meta-row"><span>⏱️ 20 phút • ⭐ +45 sao</span></div>
+          <button class="btn btn-success btn-block btn-start-gen" data-pack="mock-exam">🏆 Thi Thử Tổng Hợp</button>
+        </div>
+
         <div class="game-card">
           <div class="game-icon-box" style="background:#dbeafe;">🔢</div>
-          <h3>Toán SGK KNTT Vô Hạn</h3>
-          <p>Tự động sinh 10 bài toán cộng/trừ/nhân/chia, hình học, đo lường, phân số hoặc số thập phân chuẩn Lớp ${currentGrade}.</p>
-          <div class="card-meta-row"><span>⭐ +25 sao/đề • 10 câu mới</span></div>
+          <h3>Thi Thử Toán KNTT (Vô hạn)</h3>
+          <p>Tự động sinh 10 bài toán số liệu mới tinh bám sát SGK Kết nối tri thức Lớp ${currentGrade} mỗi lần bấm.</p>
+          <div class="card-meta-row"><span>⏱️ 15 phút • ⭐ +25 sao</span></div>
           <button class="btn btn-primary btn-block btn-start-gen" data-pack="math-sgk">⚡ Tạo đề Toán mới</button>
         </div>
 
         <div class="game-card" style="border-color:#fde68a; background:linear-gradient(180deg,#fff 75%,#fffbeb 100%);">
           <div class="game-icon-box" style="background:#fef3c7;">🧠</div>
-          <h3>Toán Tư Duy Nâng Cao</h3>
-          <p>Tự động sinh 10 bài Toán tư duy logic, dãy số quy luật, tính ngược, Tổng–Tỉ, Gà–Chó, chuyển động chuẩn HSG Lớp ${currentGrade}.</p>
-          <div class="card-meta-row"><span>⭐ +35 sao/đề • 10 câu mới</span></div>
-          <button class="btn btn-warning btn-block btn-start-gen" data-pack="math-adv">🚀 Tạo đề Tư Duy mới</button>
+          <h3>Thi Thử HSG Toán Tư Duy</h3>
+          <p>Tự động sinh 10 bài Toán tư duy logic, dãy số, tính ngược, Tổng–Tỉ, Gà–Chó, hình học nâng cao Lớp ${currentGrade}.</p>
+          <div class="card-meta-row"><span>⏱️ 20 phút • ⭐ +35 sao</span></div>
+          <button class="btn btn-warning btn-block btn-start-gen" data-pack="math-adv">🚀 Tạo đề HSG mới</button>
         </div>
 
         <div class="game-card">
           <div class="game-icon-box" style="background:#fce7f3;">✍️</div>
-          <h3>Tiếng Việt &amp; Nâng Cao</h3>
+          <h3>Thi Thử Tiếng Việt &amp; Nâng Cao</h3>
           <p>Trộn ngẫu nhiên 10 câu chính tả, từ loại, từ ghép/láy, thành ngữ, biện pháp tu từ và câu ghép Lớp ${currentGrade}.</p>
-          <div class="card-meta-row"><span>⭐ +25 sao/đề • Trộn ngẫu nhiên</span></div>
-          <button class="btn btn-primary btn-block btn-start-gen" data-pack="tv-mix">✨ Trộn đề Tiếng Việt</button>
+          <div class="card-meta-row"><span>⏱️ 15 phút • ⭐ +25 sao</span></div>
+          <button class="btn btn-primary btn-block btn-start-gen" data-pack="tv-mix">✨ Tạo đề Tiếng Việt</button>
         </div>
 
-        <div class="game-card" style="border-color:#86efac; background:linear-gradient(180deg,#fff 75%,#f0fdf4 100%);">
-          <div class="game-icon-box" style="background:#dcfce7;">📝</div>
-          <h3>Thi Thử Tổng Hợp (Thang 10)</h3>
-          <p>Đề thi thử 10 câu tổng hợp cả Toán SGK + Toán Tư Duy + Tiếng Việt + Khoa học/Tiếng Anh, chấm điểm thang 10 và xếp loại!</p>
-          <div class="card-meta-row"><span>⭐ +40 sao/đề • Chấm thang 10</span></div>
-          <button class="btn btn-success btn-block btn-start-gen" data-pack="mock-exam">🏆 Bắt đầu Thi Thử</button>
+        <div class="game-card">
+          <div class="game-icon-box" style="background:#ede9fe;">🇬🇧</div>
+          <h3>Thi Thử Tiếng Anh Global</h3>
+          <p>Trộn ngẫu nhiên 10 câu từ vựng, mẫu câu giao tiếp và ngữ pháp Tiếng Anh chuẩn sách Global Success.</p>
+          <div class="card-meta-row"><span>⏱️ 15 phút • ⭐ +25 sao</span></div>
+          <button class="btn btn-primary btn-block btn-start-gen" data-pack="english-mix">🇬🇧 Tạo đề Tiếng Anh</button>
+        </div>
+
+        <div class="game-card">
+          <div class="game-icon-box" style="background:#ffedd5;">🌟</div>
+          <h3>Thi Thử Đạo đức – Tin – Kỹ năng</h3>
+          <p>Trộn 10 câu tổng hợp Khoa học, Lịch sử – Địa lý, Đạo đức, Tin học &amp; Công nghệ, Âm nhạc – Mỹ thuật, GDTC.</p>
+          <div class="card-meta-row"><span>⏱️ 15 phút • ⭐ +25 sao</span></div>
+          <button class="btn btn-primary btn-block btn-start-gen" data-pack="skills-mix">🌟 Tạo đề Toàn diện</button>
         </div>
       </div>
     `;
@@ -939,12 +1035,13 @@ window.App = (function () {
       });
     });
 
-    // Mode tabs
-    document.querySelectorAll('.mode-tab').forEach(tab => {
+    // Mode tabs (desktop + mobile bottom nav)
+    document.querySelectorAll('.mode-tab, .mobile-nav-btn').forEach(tab => {
       tab.addEventListener('click', () => {
         SoundFX.click();
         currentMode = tab.dataset.mode;
         refreshAll();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       });
     });
 
