@@ -1,0 +1,843 @@
+// =========================================================
+// Main Application Controller – Vườn Tri Thức Tiểu Học
+// =========================================================
+
+window.App = (function () {
+  let currentGrade = 1;
+  let currentMode = 'lessons'; // lessons | advanced | riddles | games | leaderboard
+  let subjectFilter = 'all';
+  let advancedFilter = 'all'; // all | toan | tiengviet
+  let searchQuery = '';
+
+  // Riddle Arena state
+  let riddleScope = 'grade'; // 'grade' | 'all'
+  let riddleIdx = 0;
+  let riddleStreak = 0;
+  let riddleAnswered = false;
+  let riddleShowHint = false;
+
+  // Lesson Modal Quiz state
+  let activeLesson = null;
+  let quizIdx = 0;
+  let quizCorrectCount = 0;
+  let quizAnswered = false;
+
+  function esc(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // ==================== TOAST & CONFETTI ====================
+  function toast(message, type = 'info') {
+    const container = document.getElementById('toast-container');
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.textContent = message;
+    container.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transform = 'translateX(30px)';
+      el.style.transition = 'all 0.25s ease';
+      setTimeout(() => el.remove(), 260);
+    }, 3000);
+  }
+
+  function launchConfetti() {
+    const canvas = document.getElementById('confetti-canvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    const colors = ['#ff5e78', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#fde047'];
+    const particles = Array.from({ length: 85 }, () => ({
+      x: Math.random() * canvas.width,
+      y: -20 - Math.random() * 140,
+      w: 8 + Math.random() * 6,
+      h: 5 + Math.random() * 5,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      vx: (Math.random() - 0.5) * 4,
+      vy: 3 + Math.random() * 4,
+      rot: Math.random() * 360,
+      vrot: (Math.random() - 0.5) * 10
+    }));
+
+    let frame = 0;
+    function step() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      particles.forEach(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.rot += p.vrot;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.rot * Math.PI) / 180);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      });
+      frame++;
+      if (frame < 110) requestAnimationFrame(step);
+      else ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    step();
+  }
+
+  // ==================== LOGIN SCREEN ====================
+  function renderQuickLogin() {
+    const data = AppStorage.loadData();
+    const list = document.getElementById('quick-login-list');
+    // Show Admin + up to 5 students
+    const featured = data.users.slice(0, 6);
+    list.innerHTML = featured.map(u => `
+      <button type="button" class="quick-user-btn ${u.role === 'admin' ? 'is-admin' : ''}" data-uid="${u.id}">
+        <span class="q-av">${esc(u.avatar)}</span>
+        <span class="q-name">${esc(u.fullName)}</span>
+        <span class="q-grade">${u.role === 'admin' ? '👑 Admin' : `Lớp ${u.grade}`}</span>
+      </button>
+    `).join('');
+
+    list.querySelectorAll('.quick-user-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const user = AppStorage.quickLogin(btn.dataset.uid);
+        if (user) {
+          SoundFX.correct();
+          enterApp(user);
+        }
+      });
+    });
+  }
+
+  function showLoginScreen() {
+    document.getElementById('main-app').classList.add('hidden');
+    document.getElementById('login-screen').classList.remove('hidden');
+    document.getElementById('login-error').classList.add('hidden');
+    renderQuickLogin();
+  }
+
+  function enterApp(user) {
+    document.getElementById('login-screen').classList.add('hidden');
+    document.getElementById('main-app').classList.remove('hidden');
+    currentGrade = user.grade || 1;
+    currentMode = 'lessons';
+    subjectFilter = 'all';
+    searchQuery = '';
+    riddleIdx = 0;
+    refreshAll();
+    toast(`Chào mừng ${user.fullName} quay trở lại! 🎉`, 'success');
+  }
+
+  // ==================== HEADER & BANNER ====================
+  function refreshHeaderStats() {
+    const user = AppStorage.getCurrentUser();
+    if (!user) return;
+    document.getElementById('header-stars').textContent = user.stars || 0;
+    document.getElementById('header-avatar').textContent = user.avatar || '👦';
+    document.getElementById('header-name').textContent = user.fullName;
+    document.getElementById('header-role').textContent = user.role === 'admin' ? 'Quản trị viên' : `Học sinh Lớp ${user.grade}`;
+
+    const adminBtn = document.getElementById('btn-admin-panel');
+    if (user.role === 'admin') adminBtn.classList.remove('hidden');
+    else adminBtn.classList.add('hidden');
+
+    updateGradeTabsState(user);
+    updateBannerProgress(user);
+  }
+
+  function updateGradeTabsState(user) {
+    document.querySelectorAll('.grade-tab').forEach(tab => {
+      const g = Number(tab.dataset.grade);
+      const locked = user.role !== 'admin' && !user.allowAllGrades && g !== Number(user.grade);
+      tab.classList.toggle('active', g === currentGrade);
+      tab.classList.toggle('locked', locked);
+      tab.title = locked ? `Tài khoản của bé chỉ mở khóa Lớp ${user.grade}` : `Chuyển sang Lớp ${g}`;
+    });
+  }
+
+  function updateBannerProgress(user) {
+    const gradeInfo = window.CURRICULUM_DATA[currentGrade];
+    const banner = document.getElementById('grade-banner');
+    banner.className = `grade-banner theme-g${currentGrade}`;
+    document.getElementById('banner-badge').textContent = gradeInfo.badge;
+    document.getElementById('banner-title').textContent = gradeInfo.title;
+    document.getElementById('banner-desc').textContent = gradeInfo.desc;
+
+    const allLessons = AppStorage.getLessonsForGrade(currentGrade);
+    const doneCount = allLessons.filter(l => (user.completedLessons || []).includes(l.id)).length;
+    const pct = allLessons.length ? Math.round((doneCount / allLessons.length) * 100) : 0;
+
+    document.getElementById('progress-grade-num').textContent = currentGrade;
+    document.getElementById('progress-percent').textContent = `${pct}%`;
+    document.getElementById('progress-bar-fill').style.width = `${pct}%`;
+    document.getElementById('progress-lessons-count').textContent = `${doneCount}/${allLessons.length} bài hoàn thành`;
+
+    const gameTag = document.getElementById('progress-game-status');
+    const unlocked = isGamesUnlocked(user);
+    gameTag.textContent = unlocked ? '🎮 Đã mở khóa trò chơi' : '🔒 Học bài để mở trò chơi';
+  }
+
+  function isGamesUnlocked(user) {
+    if (user.role === 'admin') return true;
+    const st = AppStorage.loadData().settings;
+    if (!st.requireLessonForGames) return true;
+    return (user.completedLessons?.length || 0) >= (st.minLessonsToUnlockGames || 1);
+  }
+
+  function refreshAll() {
+    const user = AppStorage.getCurrentUser();
+    if (!user) {
+      showLoginScreen();
+      return;
+    }
+    // Enforce locked grade if admin changed permission
+    if (user.role !== 'admin' && !user.allowAllGrades && currentGrade !== Number(user.grade)) {
+      currentGrade = Number(user.grade);
+    }
+
+    document.querySelectorAll('.mode-tab').forEach(t => {
+      t.classList.toggle('active', t.dataset.mode === currentMode);
+    });
+
+    refreshHeaderStats();
+    renderWorkspace();
+  }
+
+  // ==================== WORKSPACE ROUTER ====================
+  function renderWorkspace() {
+    const ws = document.getElementById('workspace');
+    if (currentMode === 'lessons') renderLessonsView(ws, false);
+    else if (currentMode === 'advanced') renderLessonsView(ws, true);
+    else if (currentMode === 'riddles') renderRiddlesView(ws);
+    else if (currentMode === 'games') renderGamesView(ws);
+    else if (currentMode === 'leaderboard') renderLeaderboardView(ws);
+  }
+
+  // ---------------- VIEW 1 & 2: LESSONS & ADVANCED ----------------
+  function renderLessonsView(ws, onlyAdvanced) {
+    const user = AppStorage.getCurrentUser();
+    const allGradeLessons = AppStorage.getLessonsForGrade(currentGrade);
+    const modeLessons = allGradeLessons.filter(l => Boolean(l.isAdvanced) === Boolean(onlyAdvanced));
+
+    const filtered = modeLessons.filter(l => {
+      let matchSubj = true;
+      if (onlyAdvanced) {
+        if (advancedFilter === 'toan') matchSubj = l.subjectName.toLowerCase().includes('toán');
+        else if (advancedFilter === 'tiengviet') matchSubj = l.subjectName.toLowerCase().includes('tiếng việt');
+      } else {
+        if (subjectFilter === 'de') {
+          matchSubj = (l.source || '').toLowerCase().includes('đề') || (l.title || '').toLowerCase().includes('bộ đề');
+        } else if (subjectFilter !== 'all') {
+          matchSubj = l.subject === subjectFilter;
+        }
+      }
+      const q = searchQuery.trim().toLowerCase();
+      const matchSearch = !q || l.title.toLowerCase().includes(q) || l.desc.toLowerCase().includes(q) || l.subjectName.toLowerCase().includes(q) || (l.source || '').toLowerCase().includes(q);
+      return matchSubj && matchSearch;
+    });
+
+    const subjectPillsHtml = onlyAdvanced
+      ? `
+        <div class="filter-pills">
+          <button class="filter-pill ${advancedFilter === 'all' ? 'active' : ''}" data-adv="all">🏆 Tất cả nâng cao</button>
+          <button class="filter-pill ${advancedFilter === 'toan' ? 'active' : ''}" data-adv="toan">🧠 Toán Tư Duy</button>
+          <button class="filter-pill ${advancedFilter === 'tiengviet' ? 'active' : ''}" data-adv="tiengviet">✍️ Tiếng Việt Nâng Cao</button>
+        </div>
+      `
+      : `
+        <div class="filter-pills">
+          <button class="filter-pill ${subjectFilter === 'all' ? 'active' : ''}" data-subj="all">📚 Tất cả môn</button>
+          <button class="filter-pill ${subjectFilter === 'toan' ? 'active' : ''}" data-subj="toan">🔢 Toán</button>
+          <button class="filter-pill ${subjectFilter === 'tiengviet' ? 'active' : ''}" data-subj="tiengviet">✍️ Tiếng Việt</button>
+          <button class="filter-pill ${subjectFilter === 'tienganh' ? 'active' : ''}" data-subj="tienganh">🇬🇧 Tiếng Anh</button>
+          <button class="filter-pill ${subjectFilter === 'khoahoc' ? 'active' : ''}" data-subj="khoahoc">🌍 Khoa học / LS-ĐL</button>
+          <button class="filter-pill ${subjectFilter === 'de' ? 'active' : ''}" data-subj="de">📝 Bộ đề KNTT</button>
+        </div>
+      `;
+
+    ws.innerHTML = `
+      <div class="section-toolbar">
+        ${subjectPillsHtml}
+        <div class="search-box">
+          <input type="text" id="lesson-search-input" value="${esc(searchQuery)}" placeholder="Tìm bài học..." />
+        </div>
+      </div>
+
+      ${filtered.length === 0
+        ? `<div class="admin-card" style="text-align:center; padding:40px;">
+            <div style="font-size:2.8rem; margin-bottom:8px;">🔎</div>
+            <h3>Chưa tìm thấy bài học phù hợp</h3>
+            <p style="color:var(--text-muted); margin-top:6px;">Thử đổi từ khóa tìm kiếm hoặc chọn môn học khác nhé!</p>
+           </div>`
+        : `<div class="cards-grid">
+            ${filtered.map(l => {
+              const isDone = (user.completedLessons || []).includes(l.id);
+              const subjClass = `subj-${l.isAdvanced ? 'nangcao' : l.subject}`;
+              return `
+                <article class="lesson-card ${isDone ? 'completed' : ''} ${l.isAdvanced ? 'is-advanced' : ''}">
+                  <div class="card-top-row">
+                    <span class="subject-badge ${subjClass}">${l.isAdvanced ? '🏆 ' : ''}${esc(l.subjectName)}</span>
+                    <span class="source-tag">${esc(l.source)}</span>
+                  </div>
+                  <h3 class="card-title">${esc(l.title)}</h3>
+                  <p class="card-desc">${esc(l.desc)}</p>
+                  <div class="card-meta-row">
+                    <span>⭐ +${l.stars} sao • ${l.questions.length} câu hỏi</span>
+                    ${isDone ? '<span class="done-pill">✅ Đã hoàn thành</span>' : ''}
+                  </div>
+                  <button class="btn ${l.isAdvanced ? 'btn-warning' : 'btn-primary'} btn-block btn-open-lesson" data-lid="${l.id}">
+                    ${isDone ? '🔁 Ôn tập lại' : (l.isAdvanced ? '🚀 Thử thách ngay' : '📖 Học &amp; Chơi ngay')}
+                  </button>
+                </article>
+              `;
+            }).join('')}
+           </div>`
+      }
+    `;
+
+    ws.querySelectorAll('[data-subj]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        subjectFilter = btn.dataset.subj;
+        renderLessonsView(ws, onlyAdvanced);
+      });
+    });
+
+    ws.querySelectorAll('[data-adv]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        advancedFilter = btn.dataset.adv;
+        renderLessonsView(ws, onlyAdvanced);
+      });
+    });
+
+    const searchInput = ws.querySelector('#lesson-search-input');
+    searchInput.addEventListener('input', e => {
+      searchQuery = e.target.value;
+      renderLessonsView(ws, onlyAdvanced);
+      // Keep focus at end
+      const inp = document.getElementById('lesson-search-input');
+      if (inp) {
+        inp.focus();
+        inp.setSelectionRange(inp.value.length, inp.value.length);
+      }
+    });
+
+    ws.querySelectorAll('.btn-open-lesson').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const lesson = allGradeLessons.find(x => x.id === btn.dataset.lid);
+        if (lesson) openLessonModal(lesson);
+      });
+    });
+  }
+
+  // ---------------- LESSON MODAL (THEORY + QUIZ) ----------------
+  function openLessonModal(lesson) {
+    SoundFX.click();
+    activeLesson = lesson;
+    quizIdx = 0;
+    quizCorrectCount = 0;
+    quizAnswered = false;
+
+    document.getElementById('modal-lesson-tag').textContent =
+      `${lesson.subjectName} • Lớp ${lesson.grade}${lesson.isAdvanced ? ' • Nâng Cao' : ''}`;
+    document.getElementById('modal-lesson-title').textContent = lesson.title;
+    document.getElementById('lesson-modal').classList.remove('hidden');
+    renderLessonStep();
+  }
+
+  function closeLessonModal() {
+    document.getElementById('lesson-modal').classList.add('hidden');
+    activeLesson = null;
+  }
+
+  function renderLessonStep() {
+    const body = document.getElementById('modal-lesson-body');
+    const l = activeLesson;
+    if (!l) return;
+
+    // Finished all questions
+    if (quizIdx >= l.questions.length) {
+      const user = AppStorage.getCurrentUser();
+      const passed = quizCorrectCount >= Math.ceil(l.questions.length / 2);
+      let rewardHtml = '';
+      if (passed) {
+        const res = AppStorage.completeLesson(user.id, l.id, l.stars);
+        SoundFX.win();
+        launchConfetti();
+        refreshHeaderStats();
+        renderWorkspace();
+        rewardHtml = res.isFirstTime
+          ? `<p style="font-size:1.1rem; font-weight:800; color:#15803d; margin:10px 0;">🎁 Bé nhận được +${l.stars} Sao thưởng!</p>`
+          : `<p style="font-size:1rem; font-weight:700; color:#4f46e5; margin:10px 0;">⭐ Bé ôn tập rất chăm chỉ! (+${Math.max(2, Math.floor(l.stars / 4))} Sao)</p>`;
+      }
+
+      body.innerHTML = `
+        <div class="lesson-result-box">
+          <div class="big-emoji">${passed ? '🏆' : '💪'}</div>
+          <h3>${passed ? 'Hoàn thành xuất sắc!' : 'Cố gắng thêm chút nữa nhé!'}</h3>
+          <p style="margin-top:8px; font-size:1.05rem;">
+            Bé trả lời đúng <strong>${quizCorrectCount} / ${l.questions.length}</strong> câu hỏi.
+          </p>
+          ${rewardHtml}
+          <div style="display:flex; gap:10px; justify-content:center; margin-top:20px; flex-wrap:wrap;">
+            <button id="btn-retry-lesson" class="btn btn-outline">🔁 Làm lại bài này</button>
+            <button id="btn-go-games" class="btn btn-success">🎮 Giải trí với Trò chơi</button>
+            <button id="btn-done-lesson" class="btn btn-primary">✅ Quay lại danh sách</button>
+          </div>
+        </div>
+      `;
+
+      body.querySelector('#btn-retry-lesson').addEventListener('click', () => {
+        quizIdx = 0;
+        quizCorrectCount = 0;
+        quizAnswered = false;
+        renderLessonStep();
+      });
+      body.querySelector('#btn-go-games').addEventListener('click', () => {
+        closeLessonModal();
+        currentMode = 'games';
+        refreshAll();
+      });
+      body.querySelector('#btn-done-lesson').addEventListener('click', closeLessonModal);
+      return;
+    }
+
+    const q = l.questions[quizIdx];
+    const letters = ['A', 'B', 'C', 'D'];
+
+    body.innerHTML = `
+      <div class="theory-box">
+        <h4>📘 Kiến thức trọng tâm (${esc(l.source)})</h4>
+        <ul class="theory-points">
+          ${l.theory.map(pt => `<li>${esc(pt)}</li>`).join('')}
+        </ul>
+        ${l.tip ? `<div class="theory-tip">${esc(l.tip)}</div>` : ''}
+      </div>
+
+      <div class="lesson-quiz-header">
+        <span>🎯 Thực hành vừa chơi vừa học</span>
+        <span>Câu ${quizIdx + 1} / ${l.questions.length}</span>
+      </div>
+      <div class="quiz-question-text">${esc(q.q)}</div>
+      <div class="quiz-options">
+        ${q.opts.map((opt, idx) => `
+          <button class="quiz-opt-btn" data-idx="${idx}">
+            <span class="opt-letter">${letters[idx]}</span>
+            <span>${esc(opt)}</span>
+          </button>
+        `).join('')}
+      </div>
+      <div id="lesson-quiz-feedback"></div>
+    `;
+
+    quizAnswered = false;
+    body.querySelectorAll('.quiz-opt-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (quizAnswered) return;
+        quizAnswered = true;
+        const chosen = Number(btn.dataset.idx);
+        const isCorrect = chosen === q.ans;
+
+        body.querySelectorAll('.quiz-opt-btn').forEach((b, i) => {
+          b.disabled = true;
+          if (i === q.ans) b.classList.add('correct');
+          else if (i === chosen && !isCorrect) b.classList.add('wrong');
+        });
+
+        if (isCorrect) {
+          quizCorrectCount++;
+          SoundFX.correct();
+        } else {
+          SoundFX.wrong();
+        }
+
+        const fb = body.querySelector('#lesson-quiz-feedback');
+        fb.innerHTML = `
+          <div class="explain-box ${isCorrect ? 'correct' : 'wrong'}">
+            <strong>${isCorrect ? '🎉 Chính xác!' : '😅 Chưa đúng rồi!'}</strong> ${esc(q.explain)}
+          </div>
+          <div style="text-align:right; margin-top:14px;">
+            <button id="btn-next-q" class="btn btn-primary">
+              ${quizIdx + 1 < l.questions.length ? 'Câu tiếp theo ➡️' : 'Xem kết quả 🏆'}
+            </button>
+          </div>
+        `;
+        fb.querySelector('#btn-next-q').addEventListener('click', () => {
+          SoundFX.click();
+          quizIdx++;
+          renderLessonStep();
+        });
+      });
+    });
+  }
+
+  // ---------------- VIEW 3: RIDDLES ARENA ----------------
+  function renderRiddlesView(ws) {
+    const riddles = riddleScope === 'grade'
+      ? AppStorage.getRiddlesForGrade(currentGrade)
+      : AppStorage.getAllRiddles();
+
+    if (riddles.length === 0) {
+      ws.innerHTML = `<div class="admin-card" style="text-align:center;">Chưa có câu đố cho lớp này.</div>`;
+      return;
+    }
+
+    if (riddleIdx >= riddles.length) riddleIdx = 0;
+    const r = riddles[riddleIdx];
+    const user = AppStorage.getCurrentUser();
+    const solvedCount = (user.solvedRiddles || []).length;
+    const letters = ['A', 'B', 'C', 'D'];
+
+    ws.innerHTML = `
+      <div class="riddle-arena">
+        <div class="riddle-stats-bar">
+          <div class="filter-pills">
+            <button class="filter-pill ${riddleScope === 'grade' ? 'active' : ''}" data-rscope="grade">🎯 Đố vui Lớp ${currentGrade}</button>
+            <button class="filter-pill ${riddleScope === 'all' ? 'active' : ''}" data-rscope="all">🌈 Tổng hợp Lớp 1 – 5</button>
+          </div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <span class="stat-chip" id="riddle-streak-chip">🔥 Chuỗi đúng: ${riddleStreak}</span>
+            <span class="stat-chip" id="riddle-solved-chip">✅ Đã giải: ${solvedCount} câu</span>
+          </div>
+        </div>
+
+        <div class="riddle-card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <span class="riddle-category">${esc(r.category)} • Lớp ${r.grade}</span>
+            <span style="font-weight:800; color:var(--text-muted); font-size:0.88rem;">Câu ${riddleIdx + 1} / ${riddles.length}</span>
+          </div>
+          <div class="riddle-question">${esc(r.q)}</div>
+
+          ${riddleShowHint ? `<div class="riddle-hint-box">💡 Gợi ý: ${esc(r.hint)}</div>` : ''}
+
+          <div class="quiz-options">
+            ${r.opts.map((opt, idx) => `
+              <button class="quiz-opt-btn" data-ridx="${idx}">
+                <span class="opt-letter">${letters[idx]}</span>
+                <span>${esc(opt)}</span>
+              </button>
+            `).join('')}
+          </div>
+
+          <div id="riddle-feedback"></div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:18px; flex-wrap:wrap; gap:10px;">
+            <button id="btn-riddle-hint" class="btn btn-outline btn-sm" ${riddleShowHint ? 'disabled' : ''}>💡 Xem gợi ý</button>
+            <div style="display:flex; gap:8px;">
+              <button id="btn-riddle-prev" class="btn btn-outline btn-sm">⬅️ Câu trước</button>
+              <button id="btn-riddle-next" class="btn btn-primary btn-sm">Câu tiếp theo ➡️</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    riddleAnswered = false;
+
+    ws.querySelectorAll('[data-rscope]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        riddleScope = btn.dataset.rscope;
+        riddleIdx = 0;
+        riddleShowHint = false;
+        renderRiddlesView(ws);
+      });
+    });
+
+    ws.querySelector('#btn-riddle-hint').addEventListener('click', () => {
+      SoundFX.click();
+      riddleShowHint = true;
+      renderRiddlesView(ws);
+    });
+
+    ws.querySelector('#btn-riddle-prev').addEventListener('click', () => {
+      SoundFX.click();
+      riddleIdx = (riddleIdx - 1 + riddles.length) % riddles.length;
+      riddleShowHint = false;
+      renderRiddlesView(ws);
+    });
+
+    ws.querySelector('#btn-riddle-next').addEventListener('click', () => {
+      SoundFX.click();
+      riddleIdx = (riddleIdx + 1) % riddles.length;
+      riddleShowHint = false;
+      renderRiddlesView(ws);
+    });
+
+    ws.querySelectorAll('[data-ridx]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (riddleAnswered) return;
+        riddleAnswered = true;
+        const chosen = Number(btn.dataset.ridx);
+        const isCorrect = chosen === r.ans;
+
+        ws.querySelectorAll('[data-ridx]').forEach((b, i) => {
+          b.disabled = true;
+          if (i === r.ans) b.classList.add('correct');
+          else if (i === chosen && !isCorrect) b.classList.add('wrong');
+        });
+
+        const fb = ws.querySelector('#riddle-feedback');
+        const streakChip = ws.querySelector('#riddle-streak-chip');
+        const solvedChip = ws.querySelector('#riddle-solved-chip');
+        if (isCorrect) {
+          riddleStreak++;
+          SoundFX.correct();
+          const res = AppStorage.solveRiddle(user.id, r.id, 5);
+          refreshHeaderStats();
+          if (streakChip) streakChip.textContent = `🔥 Chuỗi đúng: ${riddleStreak}`;
+          if (solvedChip && res && res.user) solvedChip.textContent = `✅ Đã giải: ${res.user.solvedRiddles.length} câu`;
+          if (riddleStreak % 3 === 0) launchConfetti();
+          fb.innerHTML = `
+            <div class="explain-box correct">
+              <strong>🎉 Siêu thông minh! (${res.isFirst ? '+5 ⭐' : '+1 ⭐'})</strong> ${esc(r.explain)}
+            </div>
+          `;
+        } else {
+          riddleStreak = 0;
+          if (streakChip) streakChip.textContent = `🔥 Chuỗi đúng: 0`;
+          SoundFX.wrong();
+          fb.innerHTML = `
+            <div class="explain-box wrong">
+              <strong>😅 Tiếc quá!</strong> ${esc(r.explain)}
+            </div>
+          `;
+        }
+      });
+    });
+  }
+
+  // ---------------- VIEW 4: GAMES HUB ----------------
+  function renderGamesView(ws) {
+    const user = AppStorage.getCurrentUser();
+    const unlocked = isGamesUnlocked(user);
+    const st = AppStorage.loadData().settings;
+    const hs = user.highScores || { memory: 0, catcher: 0, mole: 0, snake: 0 };
+
+    const games = [
+      {
+        id: 'memory',
+        icon: '🃏',
+        bg: '#e0e7ff',
+        title: 'Lật Thẻ Trí Nhớ',
+        desc: 'Rèn trí nhớ siêu phàm với 3 chủ đề: Động vật, Ghép từ Tiếng Anh và Ghép Phép tính Toán!',
+        best: hs.memory || 0
+      },
+      {
+        id: 'catcher',
+        icon: '⭐',
+        bg: '#fef3c7',
+        title: 'Hứng Sao Vũ Trụ',
+        desc: 'Điều khiển giỏ hứng thật nhiều Ngôi sao và Vương miện rơi từ bầu trời, khéo léo né Bom!',
+        best: hs.catcher || 0
+      },
+      {
+        id: 'mole',
+        icon: '🐹',
+        bg: '#dcfce7',
+        title: 'Đập Chuột Nhanh Tay',
+        desc: 'Thử tài phản xạ nhanh trong 30 giây: chạm chuột và ngôi sao vàng, tránh chạm bom!',
+        best: hs.mole || 0
+      },
+      {
+        id: 'snake',
+        icon: '🐍',
+        bg: '#fce7f3',
+        title: 'Rắn Săn Táo Cổ Điển',
+        desc: 'Điều khiển chú rắn đáng yêu ăn thật nhiều táo đỏ chín mọng (hỗ trợ cả bàn phím & nút bấm).',
+        best: hs.snake || 0
+      }
+    ];
+
+    ws.innerHTML = `
+      ${!unlocked ? `
+        <div class="games-lock-banner">
+          <div>
+            <strong>🔒 Góc giải trí đang tạm khóa!</strong>
+            <p style="font-size:0.9rem; color:#92400e; margin-top:4px;">
+              Bé hãy hoàn thành ít nhất <strong>${st.minLessonsToUnlockGames} bài học</strong> để mở khóa tất cả trò chơi nhé!
+              (Hiện tại: ${user.completedLessons?.length || 0}/${st.minLessonsToUnlockGames} bài)
+            </p>
+          </div>
+          <button id="btn-back-study" class="btn btn-warning">📖 Đi học ngay</button>
+        </div>
+      ` : `
+        <div class="games-lock-banner" style="background:linear-gradient(135deg,#ecfdf5,#d1fae5); border-color:#34d399;">
+          <div>
+            <strong>🎉 Chào mừng đến Góc Giải Trí sau giờ học!</strong>
+            <p style="font-size:0.9rem; color:#065f46; margin-top:2px;">Chơi vui vẻ và lập kỷ lục điểm cao để nhận thêm Sao thưởng nhé!</p>
+          </div>
+        </div>
+      `}
+
+      <div class="games-grid">
+        ${games.map(g => `
+          <div class="game-card">
+            <div class="game-icon-box" style="background:${g.bg};">${g.icon}</div>
+            <h3>${g.title}</h3>
+            <p>${g.desc}</p>
+            <div class="card-meta-row">
+              <span>🏆 Kỷ lục của bé: <strong>${g.best}</strong> điểm</span>
+            </div>
+            <button class="btn btn-success btn-block btn-play-game" data-gid="${g.id}" ${!unlocked ? 'disabled' : ''}>
+              ${unlocked ? '🎮 Chơi ngay' : '🔒 Hoàn thành bài học để mở'}
+            </button>
+          </div>
+        `).join('')}
+      </div>
+    `;
+
+    const backBtn = ws.querySelector('#btn-back-study');
+    if (backBtn) {
+      backBtn.addEventListener('click', () => {
+        currentMode = 'lessons';
+        refreshAll();
+      });
+    }
+
+    ws.querySelectorAll('.btn-play-game').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        MiniGames.openGame(btn.dataset.gid);
+      });
+    });
+  }
+
+  // ---------------- VIEW 5: LEADERBOARD ----------------
+  function renderLeaderboardView(ws) {
+    const me = AppStorage.getCurrentUser();
+    const students = AppStorage.loadData().users
+      .filter(u => u.role === 'student')
+      .sort((a, b) => (b.stars || 0) - (a.stars || 0));
+
+    const gradeStudents = students.filter(u => Number(u.grade) === currentGrade);
+
+    function renderRows(list) {
+      if (list.length === 0) {
+        return `<tr><td colspan="5" style="text-align:center; padding:24px; color:var(--text-muted);">Chưa có học sinh nào trong lớp này. Admin có thể tạo thêm tài khoản!</td></tr>`;
+      }
+      return list.map((u, idx) => `
+        <tr class="${u.id === me.id ? 'is-me' : ''}">
+          <td><span class="rank-badge ${idx < 3 ? 'rank-' + (idx + 1) : ''}">${idx + 1}</span></td>
+          <td>${esc(u.avatar)} <strong>${esc(u.fullName)}</strong> ${u.id === me.id ? '<span class="pill-tag">Bạn</span>' : ''}</td>
+          <td>Lớp ${u.grade}</td>
+          <td>${u.completedLessons?.length || 0} bài • ${u.solvedRiddles?.length || 0} đố vui</td>
+          <td><strong style="color:#d97706;">⭐ ${u.stars || 0}</strong></td>
+        </tr>
+      `).join('');
+    }
+
+    ws.innerHTML = `
+      <div style="display:grid; grid-template-columns:1fr; gap:20px;">
+        <div class="leaderboard-card">
+          <h3>🌟 Bảng Vàng Lớp ${currentGrade}</h3>
+          <table class="lb-table">
+            <thead>
+              <tr><th>Hạng</th><th>Học sinh</th><th>Lớp</th><th>Thành tích</th><th>Tổng Sao</th></tr>
+            </thead>
+            <tbody>${renderRows(gradeStudents)}</tbody>
+          </table>
+        </div>
+
+        <div class="leaderboard-card">
+          <h3>🏆 Bảng Xếp Hạng Toàn Trường (Lớp 1 – Lớp 5)</h3>
+          <table class="lb-table">
+            <thead>
+              <tr><th>Hạng</th><th>Học sinh</th><th>Lớp</th><th>Thành tích</th><th>Tổng Sao</th></tr>
+            </thead>
+            <tbody>${renderRows(students)}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  // ==================== INIT ====================
+  function init() {
+    AdminPanel.init();
+    MiniGames.init();
+
+    // Login form
+    document.getElementById('login-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const u = document.getElementById('login-username').value;
+      const p = document.getElementById('login-password').value;
+      const errEl = document.getElementById('login-error');
+      const user = AppStorage.login(u, p);
+      if (!user) {
+        SoundFX.wrong();
+        errEl.textContent = '❌ Sai tên đăng nhập hoặc mật khẩu! Vui lòng kiểm tra lại.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      errEl.classList.add('hidden');
+      SoundFX.correct();
+      enterApp(user);
+    });
+
+    // Grade tabs
+    document.querySelectorAll('.grade-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        const user = AppStorage.getCurrentUser();
+        const g = Number(tab.dataset.grade);
+        if (user.role !== 'admin' && !user.allowAllGrades && g !== Number(user.grade)) {
+          SoundFX.wrong();
+          toast(`🔒 Tài khoản của bé được Admin phân riêng cho Lớp ${user.grade}!`, 'warning');
+          return;
+        }
+        SoundFX.click();
+        currentGrade = g;
+        subjectFilter = 'all';
+        riddleIdx = 0;
+        riddleShowHint = false;
+        refreshAll();
+      });
+    });
+
+    // Mode tabs
+    document.querySelectorAll('.mode-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        SoundFX.click();
+        currentMode = tab.dataset.mode;
+        refreshAll();
+      });
+    });
+
+    // Sound toggle
+    document.getElementById('btn-sound-toggle').addEventListener('click', e => {
+      const on = SoundFX.toggle();
+      e.target.textContent = on ? '🔊' : '🔇';
+      toast(on ? 'Đã bật âm thanh vui nhộn 🔊' : 'Đã tắt âm thanh 🔇', 'info');
+    });
+
+    // Admin panel button
+    document.getElementById('btn-admin-panel').addEventListener('click', () => {
+      SoundFX.click();
+      AdminPanel.open();
+    });
+
+    // Logout
+    document.getElementById('btn-logout').addEventListener('click', () => {
+      SoundFX.click();
+      AppStorage.logout();
+      document.getElementById('login-username').value = '';
+      document.getElementById('login-password').value = '';
+      showLoginScreen();
+      toast('Đã đăng xuất tài khoản.', 'info');
+    });
+
+    // Lesson modal close
+    document.getElementById('close-lesson-modal').addEventListener('click', closeLessonModal);
+    document.querySelector('#lesson-modal .modal-backdrop').addEventListener('click', closeLessonModal);
+
+    // Check existing session
+    const existing = AppStorage.getCurrentUser();
+    if (existing) enterApp(existing);
+    else showLoginScreen();
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+
+  return { toast, launchConfetti, refreshAll, refreshHeaderStats };
+})();

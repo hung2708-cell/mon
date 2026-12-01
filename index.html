@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vườn Tri Thức Tiểu Học – Vừa Chơi Vừa Học Lớp 1 đến Lớp 5</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- Confetti Canvas -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- ================= LOGIN SCREEN ================= -->
+  <section id="login-screen" class="login-screen">
+    <div class="login-bg-shapes">
+      <div class="shape s1">⭐</div>
+      <div class="shape s2">📚</div>
+      <div class="shape s3">🚀</div>
+      <div class="shape s4">🎨</div>
+      <div class="shape s5">🧩</div>
+      <div class="shape s6">🏆</div>
+    </div>
+
+    <div class="login-card">
+      <div class="login-header">
+        <div class="logo-badge">🦉</div>
+        <h1>Vườn Tri Thức Tiểu Học</h1>
+        <p>Vừa chơi vừa học • Lớp 1 đến Lớp 5 • SGK &amp; Nâng Cao</p>
+      </div>
+
+      <form id="login-form" class="login-form">
+        <div class="form-group">
+          <label for="login-username">Tên đăng nhập</label>
+          <input type="text" id="login-username" placeholder="Nhập tên đăng nhập..." required autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label for="login-password">Mật khẩu</label>
+          <input type="password" id="login-password" placeholder="Nhập mật khẩu..." required autocomplete="current-password" />
+        </div>
+        <div id="login-error" class="form-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-lg btn-block">
+          🚀 Đăng nhập ngay
+        </button>
+      </form>
+
+      <div class="quick-login-section">
+        <div class="divider"><span>Hoặc chọn nhanh tài khoản mẫu</span></div>
+        <div id="quick-login-list" class="quick-login-grid">
+          <!-- Rendered by JS -->
+        </div>
+        <div class="login-hint">
+          🔐 <strong>Admin mặc định:</strong> <code>admin</code> / <code>admin123</code> (tạo tài khoản cho từng người, từng lớp)
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= MAIN APP ================= -->
+  <div id="main-app" class="main-app hidden">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="header-left">
+        <div class="brand" id="brand-home" title="Trang chủ">
+          <span class="brand-icon">🦉</span>
+          <div class="brand-text">
+            <span class="brand-title">Vườn Tri Thức</span>
+            <span class="brand-sub">Tiểu Học 1 – 5</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="header-center">
+        <!-- Grade Tabs (Lớp 1 - Lớp 5) -->
+        <nav id="grade-tabs" class="grade-tabs" aria-label="Chọn lớp học">
+          <button class="grade-tab g1" data-grade="1">
+            <span class="g-emoji">🌱</span>
+            <span class="g-label">Lớp 1</span>
+          </button>
+          <button class="grade-tab g2" data-grade="2">
+            <span class="g-emoji">🌻</span>
+            <span class="g-label">Lớp 2</span>
+          </button>
+          <button class="grade-tab g3" data-grade="3">
+            <span class="g-emoji">🍀</span>
+            <span class="g-label">Lớp 3</span>
+          </button>
+          <button class="grade-tab g4" data-grade="4">
+            <span class="g-emoji">🐬</span>
+            <span class="g-label">Lớp 4</span>
+          </button>
+          <button class="grade-tab g5" data-grade="5">
+            <span class="g-emoji">🚀</span>
+            <span class="g-label">Lớp 5</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="header-right">
+        <div class="user-stats-pill" title="Sao thưởng kiếm được từ việc học">
+          <span>⭐</span>
+          <strong id="header-stars">0</strong>
+        </div>
+        <button id="btn-sound-toggle" class="icon-btn" title="Bật/Tắt âm thanh">🔊</button>
+        <button id="btn-admin-panel" class="btn btn-admin hidden" title="Quản trị Admin">
+          ⚙️ Quản trị
+        </button>
+        <div class="user-profile-pill" id="user-profile-pill">
+          <span id="header-avatar" class="user-avatar">👦</span>
+          <div class="user-meta">
+            <span id="header-name" class="user-name">Học sinh</span>
+            <span id="header-role" class="user-role">Lớp 1</span>
+          </div>
+        </div>
+        <button id="btn-logout" class="icon-btn btn-logout" title="Đăng xuất">🚪</button>
+      </div>
+    </header>
+
+    <!-- Grade Hero Banner -->
+    <section id="grade-banner" class="grade-banner theme-g1">
+      <div class="banner-content">
+        <div class="banner-info">
+          <span id="banner-badge" class="banner-badge">CHƯƠNG TRÌNH SGK GDPT 2018</span>
+          <h2 id="banner-title">Chào mừng đến với Lớp 1! 🌱</h2>
+          <p id="banner-desc">Khám phá bài học sách giáo khoa, thử sức bài nâng cao, đố vui thông minh và giải trí sau giờ học.</p>
+        </div>
+        <div class="banner-progress-card">
+          <div class="progress-row">
+            <span>Tiến độ Lớp <strong id="progress-grade-num">1</strong></span>
+            <strong id="progress-percent">0%</strong>
+          </div>
+          <div class="progress-bar-track">
+            <div id="progress-bar-fill" class="progress-bar-fill" style="width: 0%"></div>
+          </div>
+          <div class="progress-meta">
+            <span id="progress-lessons-count">0/0 bài hoàn thành</span>
+            <span id="progress-game-status" class="game-status-tag">🎮 Đã mở khóa trò chơi</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode Sub-tabs -->
+      <div class="mode-tabs-wrap">
+        <div id="mode-tabs" class="mode-tabs">
+          <button class="mode-tab active" data-mode="lessons">
+            <span>📖</span> Bài học SGK
+          </button>
+          <button class="mode-tab" data-mode="advanced">
+            <span>🏆</span> Bài Nâng Cao
+          </button>
+          <button class="mode-tab" data-mode="riddles">
+            <span>🧩</span> Đố Vui Thông Minh
+          </button>
+          <button class="mode-tab" data-mode="games">
+            <span>🎮</span> Trò Chơi Giải Trí
+          </button>
+          <button class="mode-tab" data-mode="leaderboard">
+            <span>🌟</span> Bảng Vàng
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Dynamic Workspace -->
+    <main id="workspace" class="workspace">
+      <!-- Rendered dynamically by app.js -->
+    </main>
+  </div>
+
+  <!-- ================= LESSON / QUIZ MODAL ================= -->
+  <div id="lesson-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop"></div>
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <span id="modal-lesson-tag" class="pill-tag">Toán • Lớp 1</span>
+          <h3 id="modal-lesson-title">Tên bài học</h3>
+        </div>
+        <button class="modal-close" id="close-lesson-modal" aria-label="Đóng">✕</button>
+      </div>
+      <div id="modal-lesson-body" class="modal-body">
+        <!-- Theory + Interactive Quiz -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= GAME MODAL ================= -->
+  <div id="game-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop"></div>
+    <div class="modal-dialog modal-xl">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <span class="pill-tag tag-game">🎮 Góc Giải Trí</span>
+          <h3 id="modal-game-title">Trò chơi</h3>
+        </div>
+        <button class="modal-close" id="close-game-modal" aria-label="Đóng">✕</button>
+      </div>
+      <div id="modal-game-body" class="modal-body game-modal-body">
+        <!-- Mini-game container -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= ADMIN MODAL ================= -->
+  <div id="admin-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop"></div>
+    <div class="modal-dialog modal-xl">
+      <div class="modal-header admin-modal-header">
+        <div class="modal-title-wrap">
+          <span class="pill-tag tag-admin">⚙️ Quản Trị Hệ Thống</span>
+          <h3>Trung Tâm Quản Lý Admin</h3>
+        </div>
+        <button class="modal-close" id="close-admin-modal" aria-label="Đóng">✕</button>
+      </div>
+      <div class="admin-tabs">
+        <button class="admin-tab active" data-admin-tab="users">👥 Tài khoản &amp; Lớp</button>
+        <button class="admin-tab" data-admin-tab="bulk">📋 Tạo hàng loạt theo lớp</button>
+        <button class="admin-tab" data-admin-tab="progress">📊 Báo cáo học tập</button>
+        <button class="admin-tab" data-admin-tab="content">➕ Thêm bài &amp; Đố vui</button>
+        <button class="admin-tab" data-admin-tab="settings">🛠️ Cài đặt &amp; Sao lưu</button>
+      </div>
+      <div id="admin-modal-body" class="modal-body admin-body">
+        <!-- Rendered by admin.js -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="js/sound.js"></script>
+  <script src="js/data-grades-1-2.js"></script>
+  <script src="js/data-grades-3-4-5.js"></script>
+  <script src="js/data-kntt-1-2.js"></script>
+  <script src="js/data-kntt-3-4.js"></script>
+  <script src="js/data-kntt-5.js"></script>
+  <script src="js/data-quizzes.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/games.js"></script>
+  <script src="js/admin.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
