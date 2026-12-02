@@ -105,12 +105,31 @@ window.App = (function () {
       <button type="button" class="quick-user-btn ${u.role === 'admin' ? 'is-admin' : ''}" data-uid="${u.id}">
         <span class="q-av">${esc(u.avatar)}</span>
         <span class="q-name">${esc(u.fullName)}</span>
-        <span class="q-grade">${u.role === 'admin' ? '👑 Admin' : esc(AppStorage.formatClassLabel(u))}</span>
+        <span class="q-grade">${u.role === 'admin' ? '🔒 Admin' : esc(AppStorage.formatClassLabel(u))}</span>
       </button>
     `).join('');
 
     list.querySelectorAll('.quick-user-btn').forEach(btn => {
       btn.addEventListener('click', () => {
+        const target = featured.find(x => x.id === btn.dataset.uid);
+        if (!target) return;
+        if (target.role === 'admin') {
+          SoundFX.click();
+          const uInp = document.getElementById('login-username');
+          const pInp = document.getElementById('login-password');
+          const errEl = document.getElementById('login-error');
+          if (uInp) uInp.value = target.username;
+          if (pInp) {
+            pInp.value = '';
+            pInp.focus();
+          }
+          if (errEl) {
+            errEl.textContent = '🔒 Tài khoản Quản trị viên bắt buộc nhập mật khẩu để đăng nhập.';
+            errEl.classList.remove('hidden');
+          }
+          toast('🔐 Vui lòng nhập mật khẩu Admin để đăng nhập.', 'warning');
+          return;
+        }
         const user = AppStorage.quickLogin(btn.dataset.uid);
         if (user) {
           SoundFX.correct();

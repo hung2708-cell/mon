@@ -220,7 +220,7 @@ window.AppStorage = (function () {
   function quickLogin(userId) {
     const data = loadData();
     const found = data.users.find(u => u.id === userId);
-    if (!found) return null;
+    if (!found || found.role === 'admin') return null;
     setCurrentUserId(found.id);
     return found;
   }
