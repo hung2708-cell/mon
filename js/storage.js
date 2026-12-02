@@ -7,99 +7,149 @@ window.AppStorage = (function () {
   const STORAGE_KEY = 'vuon_tri_thuc_tieu_hoc_v1';
   const SESSION_KEY = 'vuon_tri_thuc_session_v1';
 
+  const DEFAULT_HIGH_SCORES = {
+    memory: 0,
+    catcher: 0,
+    mole: 0,
+    snake: 0,
+    balloon: 0,
+    rocket: 0,
+    sliding: 0,
+    wordmatch: 0
+  };
+
+  function ensureUserSchema(u) {
+    if (!u) return u;
+    u.grade = Number(u.grade) || 1;
+    u.className = (u.className || '').trim();
+    u.stars = Number(u.stars) || 0;
+    u.completedLessons = Array.isArray(u.completedLessons) ? u.completedLessons : [];
+    u.solvedRiddles = Array.isArray(u.solvedRiddles) ? u.solvedRiddles : [];
+    u.highScores = { ...DEFAULT_HIGH_SCORES, ...(u.highScores || {}) };
+    u.practiceStats = {
+      totalAnswered: 0,
+      totalCorrect: 0,
+      examsCompleted: 0,
+      bestScore10: 0,
+      lastActiveAt: null,
+      ...(u.practiceStats || {})
+    };
+    u.riddleState = {
+      idx: 0,
+      streak: 0,
+      scope: 'grade',
+      ...(u.riddleState || {})
+    };
+    return u;
+  }
+
+  function formatClassLabel(user) {
+    if (!user) return 'Lớp 1';
+    if (user.role === 'admin') return 'Quản trị viên';
+    const cn = (user.className || '').trim();
+    if (!cn) return `Lớp ${user.grade}`;
+    return cn.toLowerCase().startsWith('lớp') ? cn : `Lớp ${cn}`;
+  }
+
   function createDefaultData() {
     return {
       users: [
-        {
+        ensureUserSchema({
           id: 'u-admin',
           username: 'admin',
           password: 'admin123',
           fullName: 'Quản trị viên',
           role: 'admin',
           grade: 1,
+          className: '',
           avatar: '👑',
           allowAllGrades: true,
           stars: 100,
           completedLessons: [],
           solvedRiddles: [],
-          highScores: { memory: 0, catcher: 0, mole: 0, snake: 0 },
+          highScores: { ...DEFAULT_HIGH_SCORES },
           createdAt: new Date().toISOString()
-        },
-        {
+        }),
+        ensureUserSchema({
           id: 'u-g1',
           username: 'be_an',
           password: '123',
           fullName: 'Nguyễn Gia An',
           role: 'student',
           grade: 1,
+          className: '1A',
           avatar: '🐣',
           allowAllGrades: true,
           stars: 20,
           completedLessons: ['g1-toan-1'],
           solvedRiddles: ['r1-1'],
-          highScores: { memory: 80, catcher: 0, mole: 0, snake: 0 },
+          highScores: { ...DEFAULT_HIGH_SCORES, memory: 80 },
           createdAt: new Date().toISOString()
-        },
-        {
+        }),
+        ensureUserSchema({
           id: 'u-g2',
           username: 'be_binh',
           password: '123',
           fullName: 'Trần Minh Bình',
           role: 'student',
           grade: 2,
+          className: '2A',
           avatar: '🦊',
           allowAllGrades: true,
           stars: 25,
           completedLessons: ['g2-toan-1'],
           solvedRiddles: ['r2-1'],
-          highScores: { memory: 0, catcher: 60, mole: 0, snake: 0 },
+          highScores: { ...DEFAULT_HIGH_SCORES, catcher: 60 },
           createdAt: new Date().toISOString()
-        },
-        {
+        }),
+        ensureUserSchema({
           id: 'u-g3',
           username: 'be_chi',
           password: '123',
           fullName: 'Lê Khánh Chi',
           role: 'student',
           grade: 3,
+          className: '3A',
           avatar: '🐰',
           allowAllGrades: true,
           stars: 30,
           completedLessons: ['g3-toan-1'],
           solvedRiddles: ['r3-2'],
-          highScores: { memory: 0, catcher: 0, mole: 12, snake: 0 },
+          highScores: { ...DEFAULT_HIGH_SCORES, mole: 12 },
           createdAt: new Date().toISOString()
-        },
-        {
+        }),
+        ensureUserSchema({
           id: 'u-g4',
           username: 'be_dung',
           password: '123',
           fullName: 'Phạm Tiến Dũng',
           role: 'student',
           grade: 4,
+          className: '4A',
           avatar: '🦁',
           allowAllGrades: true,
           stars: 35,
           completedLessons: ['g4-toan-1'],
           solvedRiddles: ['r4-1'],
-          highScores: { memory: 0, catcher: 0, mole: 0, snake: 10 },
+          highScores: { ...DEFAULT_HIGH_SCORES, snake: 10 },
           createdAt: new Date().toISOString()
-        },
-        {
+        }),
+        ensureUserSchema({
           id: 'u-g5',
           username: 'be_han',
           password: '123',
           fullName: 'Vũ Ngọc Hân',
           role: 'student',
           grade: 5,
+          className: '5A',
           avatar: '🦄',
           allowAllGrades: true,
           stars: 45,
           completedLessons: ['g5-toan-1'],
           solvedRiddles: ['r5-1'],
-          highScores: { memory: 95, catcher: 90, mole: 18, snake: 14 },
+          highScores: { ...DEFAULT_HIGH_SCORES, memory: 95, catcher: 90, mole: 18, snake: 14 },
           createdAt: new Date().toISOString()
-        }
+        })
       ],
       customLessons: [],
       customRiddles: [],
@@ -124,6 +174,7 @@ window.AppStorage = (function () {
         saveData(def);
         return def;
       }
+      parsed.users = parsed.users.map(ensureUserSchema);
       parsed.customLessons = parsed.customLessons || [];
       parsed.customRiddles = parsed.customRiddles || [];
       parsed.settings = parsed.settings || { requireLessonForGames: false, minLessonsToUnlockGames: 1 };
@@ -178,7 +229,7 @@ window.AppStorage = (function () {
     setCurrentUserId(null);
   }
 
-  function createUser({ username, password, fullName, grade, role, avatar, allowAllGrades }) {
+  function createUser({ username, password, fullName, grade, className = '', role, avatar, allowAllGrades }) {
     const data = loadData();
     const cleanUsername = username.trim().toLowerCase().replace(/\s+/g, '_');
     if (!cleanUsername || !password || !fullName.trim()) {
@@ -187,21 +238,23 @@ window.AppStorage = (function () {
     if (data.users.some(u => u.username.toLowerCase() === cleanUsername)) {
       return { ok: false, error: `Tên đăng nhập "${cleanUsername}" đã tồn tại!` };
     }
-    const newUser = {
+    const gNum = Number(grade) || 1;
+    const newUser = ensureUserSchema({
       id: 'u-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
       username: cleanUsername,
       password: password,
       fullName: fullName.trim(),
       role: role === 'admin' ? 'admin' : 'student',
-      grade: Number(grade) || 1,
+      grade: gNum,
+      className: (className || '').trim(),
       avatar: avatar || '👦',
       allowAllGrades: role === 'admin' ? true : Boolean(allowAllGrades),
       stars: 0,
       completedLessons: [],
       solvedRiddles: [],
-      highScores: { memory: 0, catcher: 0, mole: 0, snake: 0 },
+      highScores: { ...DEFAULT_HIGH_SCORES },
       createdAt: new Date().toISOString()
-    };
+    });
     data.users.push(newUser);
     saveData(data);
     return { ok: true, user: newUser };
@@ -211,7 +264,7 @@ window.AppStorage = (function () {
     const data = loadData();
     const idx = data.users.findIndex(u => u.id === userId);
     if (idx === -1) return { ok: false, error: 'Không tìm thấy tài khoản.' };
-    const u = data.users[idx];
+    const u = ensureUserSchema(data.users[idx]);
     if (updates.username) {
       const clean = updates.username.trim().toLowerCase().replace(/\s+/g, '_');
       if (data.users.some(other => other.id !== userId && other.username.toLowerCase() === clean)) {
@@ -222,9 +275,30 @@ window.AppStorage = (function () {
     if (updates.fullName !== undefined) u.fullName = updates.fullName.trim();
     if (updates.password) u.password = updates.password;
     if (updates.grade !== undefined) u.grade = Number(updates.grade);
+    if (updates.className !== undefined) u.className = (updates.className || '').trim();
     if (updates.role !== undefined) u.role = updates.role;
     if (updates.avatar !== undefined) u.avatar = updates.avatar;
     if (updates.allowAllGrades !== undefined) u.allowAllGrades = Boolean(updates.allowAllGrades);
+    saveData(data);
+    return { ok: true, user: u };
+  }
+
+  function resetUserProgress(userId) {
+    const data = loadData();
+    const u = data.users.find(x => x.id === userId);
+    if (!u) return { ok: false, error: 'Không tìm thấy tài khoản.' };
+    u.stars = 0;
+    u.completedLessons = [];
+    u.solvedRiddles = [];
+    u.highScores = { ...DEFAULT_HIGH_SCORES };
+    u.practiceStats = {
+      totalAnswered: 0,
+      totalCorrect: 0,
+      examsCompleted: 0,
+      bestScore10: 0,
+      lastActiveAt: null
+    };
+    u.riddleState = { idx: 0, streak: 0, scope: 'grade' };
     saveData(data);
     return { ok: true, user: u };
   }
@@ -276,12 +350,38 @@ window.AppStorage = (function () {
     const data = loadData();
     const u = data.users.find(x => x.id === userId);
     if (!u) return null;
-    u.highScores = u.highScores || { memory: 0, catcher: 0, mole: 0, snake: 0 };
+    ensureUserSchema(u);
     const isRecord = score > (u.highScores[gameKey] || 0);
     if (isRecord) u.highScores[gameKey] = score;
     if (rewardStars > 0) u.stars += rewardStars;
+    u.practiceStats.lastActiveAt = new Date().toISOString();
     saveData(data);
     return { user: u, isRecord };
+  }
+
+  function recordPracticeResult(userId, answeredCount, correctCount, score10 = 0, bonusStars = 0, isExam = false) {
+    const data = loadData();
+    const u = data.users.find(x => x.id === userId);
+    if (!u) return null;
+    ensureUserSchema(u);
+    u.practiceStats.totalAnswered += Number(answeredCount) || 0;
+    u.practiceStats.totalCorrect += Number(correctCount) || 0;
+    if (isExam) u.practiceStats.examsCompleted += 1;
+    if (score10 > (u.practiceStats.bestScore10 || 0)) u.practiceStats.bestScore10 = score10;
+    u.practiceStats.lastActiveAt = new Date().toISOString();
+    if (bonusStars > 0) u.stars += bonusStars;
+    saveData(data);
+    return u;
+  }
+
+  function saveRiddleState(userId, riddleState) {
+    const data = loadData();
+    const u = data.users.find(x => x.id === userId);
+    if (!u) return null;
+    ensureUserSchema(u);
+    u.riddleState = { ...u.riddleState, ...riddleState };
+    saveData(data);
+    return u.riddleState;
   }
 
   function addCustomLesson(lesson) {
@@ -345,15 +445,19 @@ window.AppStorage = (function () {
   return {
     loadData,
     getCurrentUser,
+    formatClassLabel,
     login,
     quickLogin,
     logout,
     createUser,
     updateUser,
     deleteUser,
+    resetUserProgress,
     completeLesson,
     solveRiddle,
     saveGameScore,
+    recordPracticeResult,
+    saveRiddleState,
     addCustomLesson,
     addCustomRiddle,
     updateSettings,

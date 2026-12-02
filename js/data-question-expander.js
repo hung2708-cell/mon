@@ -158,7 +158,7 @@ window.QuestionExpander = (function () {
     return copy;
   }
 
-  const seenHistory = {}; // lessonId -> Set of recently shown question strings
+  const seenHistory = {}; // `${userId}::${lessonId}` -> Set of recently shown question strings
 
   function getExpandedQuestions(lesson, targetCount = 10, forceFresh = false) {
     // Generated exams already have their exact fresh questions
@@ -167,9 +167,10 @@ window.QuestionExpander = (function () {
     }
 
     const grade = Number(lesson.grade) || 1;
-    const lessonId = lesson.id;
-    if (!seenHistory[lessonId]) seenHistory[lessonId] = new Set();
-    const seenBefore = seenHistory[lessonId];
+    const currentUserId = (window.AppStorage && AppStorage.getCurrentUser && AppStorage.getCurrentUser()?.id) || 'guest';
+    const historyKey = `${currentUserId}::${lesson.id}`;
+    if (!seenHistory[historyKey]) seenHistory[historyKey] = new Set();
+    const seenBefore = seenHistory[historyKey];
 
     // If replaying (forceFresh or already played once), prioritize brand-new random questions!
     const isReplay = forceFresh || seenBefore.size > 0;

@@ -357,6 +357,9 @@ button, input, select, textarea {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding-right: 2px;
 }
 
 .quick-user-btn {
@@ -1259,6 +1262,245 @@ button, input, select, textarea {
 
 .dpad-btn:active {
   background: #e0e7ff;
+}
+
+/* =========================================================
+   NEW MINI-GAMES (BALLOON, ROCKET, SLIDING, WORDMATCH)
+   & ENDLESS MARATHON HERO
+   ========================================================= */
+.marathon-hero-card {
+  background: linear-gradient(135deg, #312e81 0%, #4f46e5 55%, #7c3aed 100%);
+  color: #fff;
+  border-radius: 22px;
+  padding: 20px 22px;
+  margin-bottom: 22px;
+  box-shadow: var(--shadow-md);
+}
+
+.marathon-hero-card h3 {
+  font-size: 1.4rem;
+  margin: 8px 0 4px;
+}
+
+.marathon-hero-card p {
+  font-size: 0.92rem;
+  opacity: 0.92;
+  margin-bottom: 14px;
+}
+
+.marathon-topic-btns {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.marathon-topic-btns .btn-outline {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: transparent;
+}
+
+.balloon-prompt-bar {
+  width: 100%;
+  background: #eef2ff;
+  border: 2px solid #818cf8;
+  border-radius: 16px;
+  padding: 12px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-weight: 800;
+  color: #312e81;
+}
+
+.balloon-prompt-bar strong {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  color: #4f46e5;
+}
+
+.balloon-arena {
+  width: 100%;
+  min-height: 220px;
+  background: linear-gradient(180deg, #e0f2fe 0%, #f0f9ff 100%);
+  border: 3px solid #bae6fd;
+  border-radius: 22px;
+  padding: 24px 16px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  align-items: center;
+  justify-items: center;
+}
+
+.balloon-bubble {
+  position: relative;
+  width: 96px;
+  height: 112px;
+  border-radius: 50% 50% 48% 48%;
+  border: none;
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset -8px -10px 18px rgba(0, 0, 0, 0.16), 0 10px 20px rgba(15, 23, 42, 0.16);
+  animation: floatBalloon 2.6s ease-in-out infinite;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+  user-select: none;
+}
+
+.balloon-bubble:hover {
+  transform: scale(1.08);
+}
+
+.balloon-bubble.popped {
+  transform: scale(1.35);
+  opacity: 0;
+}
+
+.bal-val {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 800;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.bal-string {
+  position: absolute;
+  bottom: -24px;
+  left: 50%;
+  width: 2px;
+  height: 24px;
+  background: #64748b;
+  transform: translateX(-50%);
+}
+
+@keyframes floatBalloon {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-10px); }
+}
+
+.shake-wrong {
+  animation: shakeWrong 0.3s ease;
+}
+
+@keyframes shakeWrong {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-8px); }
+  75% { transform: translateX(8px); }
+}
+
+.rocket-lane-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  max-width: 480px;
+}
+
+.rocket-lane-btn {
+  min-height: 48px;
+  font-size: 0.94rem;
+}
+
+/* Sliding 3x3 Puzzle */
+.sliding-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 98px);
+  gap: 10px;
+  background: #e0e7ff;
+  padding: 14px;
+  border-radius: 22px;
+  border: 3px solid #a5b4fc;
+}
+
+.sliding-tile {
+  height: 92px;
+  border-radius: 16px;
+  border: 2px solid #818cf8;
+  background: linear-gradient(135deg, #ffffff, #f8fafc);
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: #1e1b4b;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(79, 70, 229, 0.12);
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.sliding-tile.is-right {
+  background: linear-gradient(135deg, #dcfce7, #bbf7d0);
+  border-color: #22c55e;
+  color: #14532d;
+}
+
+.sliding-tile.is-empty {
+  background: rgba(255, 255, 255, 0.35);
+  border: 2px dashed #a5b4fc;
+  box-shadow: none;
+  cursor: default;
+}
+
+/* Word Match Game */
+.wordmatch-columns {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.wordmatch-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wm-card {
+  min-height: 50px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 2px solid #cbd5e1;
+  background: #fff;
+  font-weight: 800;
+  font-size: 0.96rem;
+  color: #1e293b;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.wm-card:hover:not(:disabled) {
+  border-color: #6366f1;
+  background: #eef2ff;
+}
+
+.wm-card.selected {
+  border-color: #4f46e5;
+  background: #4f46e5;
+  color: #fff;
+  transform: scale(1.02);
+}
+
+.wm-card.matched {
+  border-color: #22c55e;
+  background: #dcfce7;
+  color: #15803d;
+  opacity: 0.65;
+  cursor: default;
+}
+
+.mini-finish-banner {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 28px 18px;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  color: #1e1b4b;
+  background: #fef9c3;
+  border: 2px solid #facc15;
+  border-radius: 18px;
+  width: 100%;
 }
 
 /* =========================================================
@@ -2316,7 +2558,11 @@ button, input, select, textarea {
     align-items: flex-end;
   }
 
-  .modal-dialog {
+  .modal-dialog,
+  .modal-lg,
+  .modal-xl {
+    width: 100%;
+    max-width: 100%;
     max-height: 94vh;
     max-height: 94dvh;
     border-radius: 22px 22px 0 0;
@@ -2500,6 +2746,57 @@ button, input, select, textarea {
   .dpad-btn {
     height: 54px;
     font-size: 1.4rem;
+  }
+
+  /* Mobile polish for 4 new mini-games & Marathon */
+  .marathon-hero-card {
+    padding: 16px;
+  }
+
+  .marathon-topic-btns .btn {
+    flex: 1 1 calc(50% - 6px);
+    min-height: 44px;
+    font-size: 0.84rem;
+    padding: 8px 10px;
+  }
+
+  .balloon-arena {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 18px 12px;
+    gap: 18px 12px;
+  }
+
+  .balloon-bubble {
+    width: 88px;
+    height: 102px;
+  }
+
+  .sliding-grid {
+    grid-template-columns: repeat(3, 1fr);
+    width: 100%;
+    max-width: 320px;
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .sliding-tile {
+    height: 84px;
+    font-size: 1.35rem;
+  }
+
+  .wordmatch-columns {
+    gap: 8px;
+  }
+
+  .wm-card {
+    min-height: 48px;
+    padding: 8px 10px;
+    font-size: 0.86rem;
+  }
+
+  .rocket-lane-btn {
+    font-size: 0.82rem;
+    padding: 8px 4px;
   }
 
   /* Login screen mobile */

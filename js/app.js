@@ -10,11 +10,12 @@ window.App = (function () {
   let searchQuery = '';
 
   // Riddle Arena state
-  let riddleScope = 'grade'; // 'grade' | 'all'
+  let riddleScope = 'grade'; // 'grade' | 'all' | 'infinite'
   let riddleIdx = 0;
   let riddleStreak = 0;
   let riddleAnswered = false;
   let riddleShowHint = false;
+  let infiniteRiddleCurrent = null;
 
   // Lesson Modal Quiz state
   let activeLesson = null;
@@ -98,13 +99,13 @@ window.App = (function () {
   function renderQuickLogin() {
     const data = AppStorage.loadData();
     const list = document.getElementById('quick-login-list');
-    // Show Admin + up to 5 students
-    const featured = data.users.slice(0, 6);
+    // Show Admin + all created students so newly created accounts are easy to find
+    const featured = data.users;
     list.innerHTML = featured.map(u => `
       <button type="button" class="quick-user-btn ${u.role === 'admin' ? 'is-admin' : ''}" data-uid="${u.id}">
         <span class="q-av">${esc(u.avatar)}</span>
         <span class="q-name">${esc(u.fullName)}</span>
-        <span class="q-grade">${u.role === 'admin' ? '👑 Admin' : `Lớp ${u.grade}`}</span>
+        <span class="q-grade">${u.role === 'admin' ? '👑 Admin' : esc(AppStorage.formatClassLabel(u))}</span>
       </button>
     `).join('');
 
@@ -120,6 +121,8 @@ window.App = (function () {
   }
 
   function showLoginScreen() {
+    closeLessonModal();
+    if (window.MiniGames && MiniGames.close) MiniGames.close();
     document.getElementById('main-app').classList.add('hidden');
     document.getElementById('login-screen').classList.remove('hidden');
     document.getElementById('login-error').classList.add('hidden');
@@ -127,15 +130,24 @@ window.App = (function () {
   }
 
   function enterApp(user) {
+    closeLessonModal();
+    if (window.MiniGames && MiniGames.close) MiniGames.close();
     document.getElementById('login-screen').classList.add('hidden');
     document.getElementById('main-app').classList.remove('hidden');
     currentGrade = user.grade || 1;
     currentMode = 'lessons';
     subjectFilter = 'all';
+    advancedFilter = 'all';
     searchQuery = '';
-    riddleIdx = 0;
+    riddleShowHint = false;
+    infiniteRiddleCurrent = null;
+    // Restore THIS user's isolated riddle state
+    const rs = user.riddleState || {};
+    riddleIdx = Number(rs.idx) || 0;
+    riddleStreak = Number(rs.streak) || 0;
+    riddleScope = rs.scope || 'grade';
     refreshAll();
-    toast(`Chào mừng ${user.fullName} quay trở lại! 🎉`, 'success');
+    toast(`Chào mừng ${user.fullName} (${AppStorage.formatClassLabel(user)})! 🎉`, 'success');
   }
 
   // ==================== HEADER & BANNER ====================
@@ -145,7 +157,9 @@ window.App = (function () {
     document.getElementById('header-stars').textContent = user.stars || 0;
     document.getElementById('header-avatar').textContent = user.avatar || '👦';
     document.getElementById('header-name').textContent = user.fullName;
-    document.getElementById('header-role').textContent = user.role === 'admin' ? 'Quản trị viên' : `Học sinh Lớp ${user.grade}`;
+    document.getElementById('header-role').textContent = user.role === 'admin'
+      ? 'Quản trị viên'
+      : `Học sinh ${AppStorage.formatClassLabel(user)}`;
 
     const adminBtn = document.getElementById('btn-admin-panel');
     if (user.role === 'admin') adminBtn.classList.remove('hidden');
@@ -278,9 +292,9 @@ window.App = (function () {
       ? `
         <div class="special-promo-banner">
           <div class="special-promo-text">
-            <span class="pill-tag" style="background:#fef3c7; color:#92400e;">✨ MỚI • HƯỚNG DẪN CHI TIẾT + BÀI TẬP</span>
-            <h4>Chuyên đề Toán Tư Duy Lớp ${currentGrade}: Tìm Số hạng, Cấu tạo Số &amp; Sự thay đổi Tổng – Hiệu</h4>
-            <p>Có bảng tra nhanh, ví dụ mẫu giải chi tiết từng bước, hỗ trợ cả Trắc nghiệm lẫn Tự điền đáp số trên điện thoại &amp; máy tính.</p>
+            <span class="pill-tag" style="background:#fef3c7; color:#92400e;">✨ CHUYÊN ĐỀ HSG • HƯỚNG DẪN CHI TIẾT + BÀI TẬP VÔ HẠN</span>
+            <h4>Bộ Chuyên Đề Toán Tư Duy Nâng Cao Lớp ${currentGrade} (Có Ví Dụ Mẫu &amp; Tự Điền Số)</h4>
+            <p>Gồm quy tắc giải từng bước, bảng tra nhanh, ví dụ mẫu chi tiết và máy sinh đề mới không giới hạn cho từng tài khoản riêng biệt.</p>
           </div>
           <button type="button" id="btn-jump-special-math" class="btn btn-warning">🎯 Học &amp; Luyện ngay</button>
         </div>
@@ -586,34 +600,49 @@ window.App = (function () {
     if (quizIdx >= activeQuestions.length) {
       stopExamTimer();
       const user = AppStorage.getCurrentUser();
-      const passed = quizCorrectCount >= Math.ceil(activeQuestions.length / 2);
+      const totalDone = activeQuestions.length || 1;
+      const passed = l.isEndless ? quizCorrectCount > 0 : quizCorrectCount >= Math.ceil(totalDone / 2);
+      const score10 = Math.round((quizCorrectCount / totalDone) * 100) / 10;
       let rewardHtml = '';
-      if (passed) {
-        const res = AppStorage.completeLesson(user.id, l.id, l.stars);
-        SoundFX.win();
-        launchConfetti();
-        refreshHeaderStats();
-        renderWorkspace();
-        rewardHtml = res.isFirstTime
-          ? `<p style="font-size:1.1rem; font-weight:800; color:#15803d; margin:10px 0;">🎁 Bé nhận được +${l.stars} Sao thưởng!</p>`
-          : `<p style="font-size:1rem; font-weight:700; color:#4f46e5; margin:10px 0;">⭐ Bé ôn tập rất chăm chỉ! (+${Math.max(2, Math.floor(l.stars / 4))} Sao)</p>`;
+      if (user) {
+        if (l.isEndless) {
+          AppStorage.recordPracticeResult(user.id, quizIdx, quizCorrectCount, score10, 0, true);
+          SoundFX.win();
+          if (quizCorrectCount >= 5) launchConfetti();
+          refreshHeaderStats();
+          renderWorkspace();
+          rewardHtml = `<p style="font-size:1.05rem; font-weight:800; color:#15803d; margin:10px 0;">♾️ Thành tích Marathon của riêng ${esc(user.fullName)} đã được lưu!</p>`;
+        } else {
+          AppStorage.recordPracticeResult(user.id, totalDone, quizCorrectCount, score10, 0, Boolean(l.isGenerated));
+          if (passed) {
+            const res = AppStorage.completeLesson(user.id, l.id, l.stars);
+            SoundFX.win();
+            launchConfetti();
+            refreshHeaderStats();
+            renderWorkspace();
+            rewardHtml = res.isFirstTime
+              ? `<p style="font-size:1.1rem; font-weight:800; color:#15803d; margin:10px 0;">🎁 Bé nhận được +${l.stars} Sao thưởng!</p>`
+              : `<p style="font-size:1rem; font-weight:700; color:#4f46e5; margin:10px 0;">⭐ Bé ôn tập rất chăm chỉ! (+${Math.max(2, Math.floor(l.stars / 4))} Sao)</p>`;
+          }
+        }
       }
 
-      const score10 = Math.round((quizCorrectCount / activeQuestions.length) * 100) / 10;
       const gradeLabel = score10 >= 9 ? '🏆 Xuất sắc' : score10 >= 7.5 ? '🌟 Giỏi' : score10 >= 5 ? '👍 Khá' : '💪 Cần cố gắng thêm';
 
       body.innerHTML = `
         <div class="lesson-result-box">
           <div class="big-emoji">${passed ? '🏆' : '💪'}</div>
-          <h3>${passed ? 'Hoàn thành xuất sắc!' : 'Cố gắng thêm chút nữa nhé!'}</h3>
+          <h3>${l.isEndless ? 'Hoàn thành chặng Marathon Vô Hạn!' : (passed ? 'Hoàn thành xuất sắc!' : 'Cố gắng thêm chút nữa nhé!')}</h3>
           <p style="margin-top:8px; font-size:1.05rem;">
-            Bé trả lời đúng <strong>${quizCorrectCount} / ${activeQuestions.length}</strong> câu hỏi • Điểm: <strong>${score10}/10</strong> (${gradeLabel})
+            Bé trả lời đúng <strong>${quizCorrectCount} / ${totalDone}</strong> câu hỏi • Điểm: <strong>${score10}/10</strong> (${gradeLabel})
           </p>
           ${rewardHtml}
           <div class="result-actions-row">
-            ${l.isGenerated
-              ? `<button id="btn-new-gen-pack" class="btn btn-warning">🔄 Tạo bộ đề mới hoàn toàn</button>`
-              : `<button id="btn-retry-lesson" class="btn btn-warning">🔄 Đổi 10 câu luyện tập mới</button>`
+            ${l.isEndless
+              ? `<button id="btn-new-endless" class="btn btn-warning">♾️ Chơi tiếp chặng mới</button>`
+              : l.isGenerated
+                ? `<button id="btn-new-gen-pack" class="btn btn-warning">🔄 Tạo bộ đề mới hoàn toàn</button>`
+                : `<button id="btn-retry-lesson" class="btn btn-warning">🔄 Đổi 10 câu luyện tập mới</button>`
             }
             ${l.guide ? `<button id="btn-review-guide" class="btn btn-outline">📘 Xem lại hướng dẫn</button>` : ''}
             <button id="btn-go-games" class="btn btn-success">🎮 Giải trí với Trò chơi</button>
@@ -622,6 +651,13 @@ window.App = (function () {
         </div>
       `;
 
+      const newEndlessBtn = body.querySelector('#btn-new-endless');
+      if (newEndlessBtn) {
+        newEndlessBtn.addEventListener('click', () => {
+          SoundFX.click();
+          startEndlessMarathon(l.endlessTopic || 'all');
+        });
+      }
       const newGenBtn = body.querySelector('#btn-new-gen-pack');
       if (newGenBtn) {
         newGenBtn.addEventListener('click', () => {
@@ -752,19 +788,24 @@ window.App = (function () {
       ` : ''}
 
       <div class="lesson-quiz-header" style="flex-wrap:wrap; gap:8px;">
-        <span>${l.timeLimitSeconds ? '📝 Thi thử bấm giờ' : '🎯 Vừa học vừa chơi'}</span>
+        <span>${l.isEndless ? '♾️ Marathon Không Giới Hạn' : (l.timeLimitSeconds ? '📝 Thi thử bấm giờ' : '🎯 Vừa học vừa chơi')}</span>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           ${quizCombo >= 2 ? `<span class="pill-tag" style="background:#fef3c7; color:#b45309;">🔥 Combo x${quizCombo}</span>` : ''}
           ${l.timeLimitSeconds ? `<span id="exam-timer-badge" class="exam-timer-badge ${examTimeLeft <= 60 ? 'urgent' : ''}">⏱️ ${formatTimeMMSS(Math.max(0, examTimeLeft))}</span>` : ''}
-          <span>Câu ${quizIdx + 1} / ${activeQuestions.length}</span>
+          ${l.isEndless
+            ? `<span>Câu #${quizIdx + 1} • ✅ Đúng ${quizCorrectCount}</span><button type="button" id="btn-stop-endless" class="btn btn-outline btn-sm">🏁 Dừng &amp; Lưu</button>`
+            : `<span>Câu ${quizIdx + 1} / ${activeQuestions.length}</span>`
+          }
         </div>
       </div>
 
-      <div class="quiz-progress-toolbar">
-        <div class="progress-bar-track" style="flex:1; background:#e2e8f0; margin-bottom:0; height:8px;">
-          <div class="progress-bar-fill" style="width:${Math.round((quizIdx / activeQuestions.length) * 100)}%; background:linear-gradient(90deg,#6366f1,#ec4899);"></div>
+      ${!l.isEndless ? `
+        <div class="quiz-progress-toolbar">
+          <div class="progress-bar-track" style="flex:1; background:#e2e8f0; margin-bottom:0; height:8px;">
+            <div class="progress-bar-fill" style="width:${Math.round((quizIdx / activeQuestions.length) * 100)}%; background:linear-gradient(90deg,#6366f1,#ec4899);"></div>
+          </div>
         </div>
-      </div>
+      ` : ''}
 
       <div class="practice-tools-row">
         ${canTypeAnswer ? `
@@ -839,6 +880,20 @@ window.App = (function () {
       });
     }
 
+    const btnStopEndless = body.querySelector('#btn-stop-endless');
+    if (btnStopEndless) {
+      btnStopEndless.addEventListener('click', () => {
+        SoundFX.click();
+        if (quizIdx === 0 && !quizAnswered) {
+          closeLessonModal();
+          return;
+        }
+        activeQuestions = activeQuestions.slice(0, quizAnswered ? quizIdx + 1 : quizIdx);
+        quizIdx = activeQuestions.length;
+        renderLessonStep();
+      });
+    }
+
     function finalizeQuestionAnswer(isCorrect, userTypedText = '') {
       quizAnswered = true;
       const btn5050El = body.querySelector('#btn-lifeline-5050');
@@ -852,6 +907,15 @@ window.App = (function () {
         quizCorrectCount++;
         quizCombo++;
         SoundFX.correct();
+        if (l.isEndless && quizCorrectCount % 5 === 0) {
+          const u = AppStorage.getCurrentUser();
+          if (u) {
+            AppStorage.recordPracticeResult(u.id, 0, 0, 0, 5, false);
+            refreshHeaderStats();
+            toast(`🎁 Cột mốc ${quizCorrectCount} câu đúng Marathon! +5 ⭐`, 'success');
+          }
+          launchConfetti();
+        }
         if (quizCombo >= 3) {
           comboText = ` 🔥 Chuỗi ${quizCombo} câu đúng liên tiếp!`;
           if (quizCombo % 3 === 0) launchConfetti();
@@ -866,12 +930,16 @@ window.App = (function () {
         ${renderSolutionFeedbackHtml(q, isCorrect, comboText, userTypedText)}
         <div class="next-q-bar">
           <button id="btn-next-q" class="btn btn-primary btn-lg">
-            ${quizIdx + 1 < activeQuestions.length ? 'Câu tiếp theo ➡️' : 'Xem kết quả 🏆'}
+            ${l.isEndless ? 'Sinh câu tiếp theo ♾️➡️' : (quizIdx + 1 < activeQuestions.length ? 'Câu tiếp theo ➡️' : 'Xem kết quả 🏆')}
           </button>
         </div>
       `;
       fb.querySelector('#btn-next-q').addEventListener('click', () => {
         SoundFX.click();
+        if (l.isEndless) {
+          const nextQ = PracticeGenerator.generateOneQuestion(l.grade, l.endlessTopic || 'all');
+          activeQuestions.push(nextQ);
+        }
         quizIdx++;
         quizShowHint = false;
         renderLessonStep();
@@ -1010,6 +1078,40 @@ window.App = (function () {
     return PracticeGenerator.shuffle([...mathSgk, ...mathAdv, ...tvQs, ...otherQs]);
   }
 
+  function startEndlessMarathon(topic = 'all') {
+    const topicLabels = {
+      all: '🌈 Tổng hợp Mọi Môn',
+      'math-adv': '🧠 Toán Tư Duy Nâng Cao',
+      'math-sgk': '🔢 Toán SGK KNTT',
+      tv: '✍️ Tiếng Việt',
+      english: '🇬🇧 Tiếng Anh Global'
+    };
+    const firstQ = PracticeGenerator.generateOneQuestion(currentGrade, topic);
+    const endlessLesson = {
+      id: `endless-${topic}-g${currentGrade}-${Date.now()}`,
+      grade: currentGrade,
+      subject: topic === 'math-adv' ? 'nangcao' : 'toan',
+      subjectName: `♾️ Luyện Vô Hạn • Lớp ${currentGrade}`,
+      source: 'Marathon Vô Hạn',
+      isAdvanced: topic === 'math-adv',
+      isGenerated: true,
+      isEndless: true,
+      endlessTopic: topic,
+      timeLimitSeconds: 0,
+      title: `♾️ Luyện Tập Vô Hạn: ${topicLabels[topic] || 'Tổng hợp'} (Lớp ${currentGrade})`,
+      desc: 'Sinh câu hỏi mới liên tục không bao giờ hết! Cứ mỗi 5 câu đúng tặng ngay +5 Sao thưởng.',
+      stars: 5,
+      theory: [
+        'Chế độ Marathon Không Giới Hạn: mỗi lần bấm "Sinh câu tiếp theo" sẽ tạo ra 1 câu hỏi hoàn toàn mới.',
+        'Cứ đúng mỗi 5 câu, bé được thưởng ngay +5 ⭐ vào tài khoản riêng của mình!',
+        'Bé có thể bấm "🏁 Dừng & Lưu" bất cứ lúc nào để xem điểm và lưu thành tích.'
+      ],
+      tip: '💡 Có thể đổi sang chế độ "⌨️ Tự điền số" ở các câu Toán để rèn tính nhẩm siêu đỉnh!',
+      questions: [firstQ]
+    };
+    openLessonModal(endlessLesson);
+  }
+
   function startGeneratedPractice(packType) {
     let title = '';
     let tag = '';
@@ -1018,12 +1120,30 @@ window.App = (function () {
     let timeLimitSeconds = 0;
 
     if (packType === 'special-math') {
-      title = `🎯 Luyện Vô Hạn: Tìm Thành Phần & Thay Đổi Tổng – Hiệu (Lớp ${currentGrade})`;
+      title = `🎯 Chuyên đề HSG Nâng Cao Vô Hạn (Lớp ${currentGrade})`;
       tag = `Toán Tư Duy Chuyên Đề • Lớp ${currentGrade}`;
       if (window.SpecialMathGenerators) {
-        if (currentGrade === 1) questions = SpecialMathGenerators.generateTopicSet('g1-thanh-phan-thay-doi', 10);
-        else if (currentGrade === 2) questions = SpecialMathGenerators.generateMixedGrade2Special(10);
-        else questions = SpecialMathGenerators.generateTopicSet('g3-thay-doi-tong-hieu-tich', 10);
+        const gradeKeys = {
+          1: ['g1-thanh-phan-thay-doi', 'g1-xep-hang-them-bot', 'g1-quy-luat-bieu-tuong'],
+          2: ['g2-so-hang-tong', 'g2-thay-doi-tong', 'g2-hieu-so-bi-tru', 'g2-cau-tao-so', 'g2-tinh-nhanh-tim-x', 'g2-tuoi-thoi-gian-trong-cay'],
+          3: ['g3-thay-doi-tong-hieu-tich', 'g3-tinh-nguoc-rut-ve-don-vi', 'g3-hinh-hoc-chu-vi-dien-tich'],
+          4: ['g4-tong-hieu-tong-ti-an', 'g4-day-so-gauss-tbc'],
+          5: ['g5-chuyen-dong-gia-thiet-tam', 'g5-ti-so-phan-tram-hinh-hoc']
+        };
+        const keys = gradeKeys[currentGrade] || gradeKeys[2];
+        const seen = new Set();
+        let guard = 0;
+        while (questions.length < 10 && guard < 120) {
+          guard++;
+          const k = keys[guard % keys.length];
+          const fn = SpecialMathGenerators[k];
+          if (!fn) continue;
+          const item = fn();
+          if (!seen.has(item.q)) {
+            seen.add(item.q);
+            questions.push(item);
+          }
+        }
       } else {
         questions = PracticeGenerator.generateMathSet(currentGrade, 'adv', 10);
       }
@@ -1097,20 +1217,28 @@ window.App = (function () {
 
   function renderInfiniteView(ws) {
     ws.innerHTML = `
-      <div class="games-lock-banner" style="background:linear-gradient(135deg,#eef2ff,#e0e7ff); border-color:#818cf8;">
-        <div>
-          <strong>⚡ Trung Tâm Thi Thử &amp; Luyện Đề Vô Hạn Lớp ${currentGrade}</strong>
-          <p style="font-size:0.9rem; color:#3730a3; margin-top:4px;">
-            Có đồng hồ bấm giờ ⏱️, chấm điểm thang 10 và tự động tạo đề mới hoàn toàn mỗi lượt — bé luyện cả năm cũng không bao giờ hết đề!
-          </p>
+      <div class="marathon-hero-card">
+        <div class="marathon-hero-head">
+          <div>
+            <span class="pill-tag" style="background:#fef08a; color:#854d0e;">♾️ LÀM MÃI KHÔNG HẾT CÂU</span>
+            <h3>Marathon Luyện Tập Vô Hạn • Lớp ${currentGrade}</h3>
+            <p>Tự động sinh câu hỏi mới liên tục không giới hạn số câu! Cứ mỗi <strong>5 câu đúng</strong> tặng ngay <strong>+5 ⭐</strong> vào tài khoản riêng của bé.</p>
+          </div>
+        </div>
+        <div class="marathon-topic-btns">
+          <button class="btn btn-primary btn-start-endless" data-etopic="all">🌈 Marathon Tổng Hợp</button>
+          <button class="btn btn-warning btn-start-endless" data-etopic="math-adv">🧠 Marathon Toán Tư Duy</button>
+          <button class="btn btn-success btn-start-endless" data-etopic="math-sgk">🔢 Marathon Toán SGK</button>
+          <button class="btn btn-outline btn-start-endless" data-etopic="tv">✍️ Marathon Tiếng Việt</button>
+          <button class="btn btn-outline btn-start-endless" data-etopic="english">🇬🇧 Marathon Tiếng Anh</button>
         </div>
       </div>
 
       <div class="games-grid">
         <div class="game-card" style="border-color:#fbbf24; background:linear-gradient(180deg,#fff 70%,#fef3c7 100%);">
           <div class="game-icon-box" style="background:#fde68a;">🎯</div>
-          <h3>Chuyên đề: Tìm Số hạng &amp; Thay đổi Tổng – Hiệu</h3>
-          <p>Sinh 10 câu hỏi hoàn toàn mới về suy luận số đặc biệt, cấu tạo số, tăng/giảm số hạng – số bị trừ – số trừ. Có bài giải từng bước &amp; Tự điền số!</p>
+          <h3>Bộ Chuyên Đề HSG Nâng Cao Lớp ${currentGrade}</h3>
+          <p>Sinh 10 câu hỏi chuyên sâu đúng chương trình Lớp ${currentGrade} (có Gợi ý, Bài giải chi tiết từng bước &amp; Tự điền số không giới hạn lượt)!</p>
           <div class="card-meta-row"><span>📝 Giải từng bước • ⭐ +35 sao</span></div>
           <button class="btn btn-warning btn-block btn-start-gen" data-pack="special-math">🎯 Luyện ngay 10 câu mới</button>
         </div>
@@ -1165,6 +1293,13 @@ window.App = (function () {
       </div>
     `;
 
+    ws.querySelectorAll('.btn-start-endless').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        startEndlessMarathon(btn.dataset.etopic);
+      });
+    });
+
     ws.querySelectorAll('.btn-start-gen').forEach(btn => {
       btn.addEventListener('click', () => {
         SoundFX.click();
@@ -1175,18 +1310,28 @@ window.App = (function () {
 
   // ---------------- VIEW 3: RIDDLES ARENA ----------------
   function renderRiddlesView(ws) {
-    const riddles = riddleScope === 'grade'
-      ? AppStorage.getRiddlesForGrade(currentGrade)
-      : AppStorage.getAllRiddles();
+    const user = AppStorage.getCurrentUser();
+    const isInfMode = riddleScope === 'infinite' && window.InfiniteRiddleGenerator;
+    let riddles = [];
+    let r = null;
 
-    if (riddles.length === 0) {
-      ws.innerHTML = `<div class="admin-card" style="text-align:center;">Chưa có câu đố cho lớp này.</div>`;
-      return;
+    if (isInfMode) {
+      if (!infiniteRiddleCurrent || Number(infiniteRiddleCurrent.grade) !== Number(currentGrade)) {
+        infiniteRiddleCurrent = window.InfiniteRiddleGenerator.generateOne(currentGrade);
+      }
+      r = infiniteRiddleCurrent;
+    } else {
+      riddles = riddleScope === 'grade'
+        ? AppStorage.getRiddlesForGrade(currentGrade)
+        : AppStorage.getAllRiddles();
+      if (riddles.length === 0) {
+        ws.innerHTML = `<div class="admin-card" style="text-align:center;">Chưa có câu đố cho lớp này.</div>`;
+        return;
+      }
+      if (riddleIdx >= riddles.length) riddleIdx = 0;
+      r = riddles[riddleIdx];
     }
 
-    if (riddleIdx >= riddles.length) riddleIdx = 0;
-    const r = riddles[riddleIdx];
-    const user = AppStorage.getCurrentUser();
     const solvedCount = (user.solvedRiddles || []).length;
     const letters = ['A', 'B', 'C', 'D'];
 
@@ -1195,7 +1340,8 @@ window.App = (function () {
         <div class="riddle-stats-bar">
           <div class="filter-pills">
             <button class="filter-pill ${riddleScope === 'grade' ? 'active' : ''}" data-rscope="grade">🎯 Đố vui Lớp ${currentGrade}</button>
-            <button class="filter-pill ${riddleScope === 'all' ? 'active' : ''}" data-rscope="all">🌈 Tổng hợp Lớp 1 – 5</button>
+            <button class="filter-pill ${riddleScope === 'all' ? 'active' : ''}" data-rscope="all">🌈 Tổng hợp (${AppStorage.getAllRiddles().length} câu)</button>
+            <button class="filter-pill ${riddleScope === 'infinite' ? 'active' : ''}" data-rscope="infinite">⚡ Đố Vui Vô Hạn</button>
           </div>
           <div style="display:flex; gap:10px; flex-wrap:wrap;">
             <span class="stat-chip" id="riddle-streak-chip">🔥 Chuỗi đúng: ${riddleStreak}</span>
@@ -1206,7 +1352,9 @@ window.App = (function () {
         <div class="riddle-card">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
             <span class="riddle-category">${esc(r.category)} • Lớp ${r.grade}</span>
-            <span style="font-weight:800; color:var(--text-muted); font-size:0.88rem;">Câu ${riddleIdx + 1} / ${riddles.length}</span>
+            <span style="font-weight:800; color:var(--text-muted); font-size:0.88rem;">
+              ${isInfMode ? '♾️ Câu sinh mới vô hạn' : `Câu ${riddleIdx + 1} / ${riddles.length}`}
+            </span>
           </div>
           <div class="riddle-question">${esc(r.q)}</div>
 
@@ -1225,9 +1373,9 @@ window.App = (function () {
 
           <div style="display:flex; justify-content:space-between; align-items:center; margin-top:18px; flex-wrap:wrap; gap:10px;">
             <button id="btn-riddle-hint" class="btn btn-outline btn-sm" ${riddleShowHint ? 'disabled' : ''}>💡 Xem gợi ý</button>
-            <div style="display:flex; gap:8px;">
-              <button id="btn-riddle-prev" class="btn btn-outline btn-sm">⬅️ Câu trước</button>
-              <button id="btn-riddle-next" class="btn btn-primary btn-sm">Câu tiếp theo ➡️</button>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              ${!isInfMode ? `<button id="btn-riddle-random" class="btn btn-outline btn-sm">🔀 Ngẫu nhiên</button><button id="btn-riddle-prev" class="btn btn-outline btn-sm">⬅️ Trước</button>` : ''}
+              <button id="btn-riddle-next" class="btn btn-primary btn-sm">${isInfMode ? '⚡ Sinh câu đố mới ➡️' : 'Câu tiếp theo ➡️'}</button>
             </div>
           </div>
         </div>
@@ -1241,6 +1389,8 @@ window.App = (function () {
         riddleScope = btn.dataset.rscope;
         riddleIdx = 0;
         riddleShowHint = false;
+        infiniteRiddleCurrent = null;
+        AppStorage.saveRiddleState(user.id, { scope: riddleScope, idx: riddleIdx, streak: riddleStreak });
         renderRiddlesView(ws);
       });
     });
@@ -1251,16 +1401,36 @@ window.App = (function () {
       renderRiddlesView(ws);
     });
 
-    ws.querySelector('#btn-riddle-prev').addEventListener('click', () => {
-      SoundFX.click();
-      riddleIdx = (riddleIdx - 1 + riddles.length) % riddles.length;
-      riddleShowHint = false;
-      renderRiddlesView(ws);
-    });
+    const rndBtn = ws.querySelector('#btn-riddle-random');
+    if (rndBtn) {
+      rndBtn.addEventListener('click', () => {
+        SoundFX.click();
+        riddleIdx = Math.floor(Math.random() * riddles.length);
+        riddleShowHint = false;
+        AppStorage.saveRiddleState(user.id, { idx: riddleIdx });
+        renderRiddlesView(ws);
+      });
+    }
+
+    const prevBtn = ws.querySelector('#btn-riddle-prev');
+    if (prevBtn) {
+      prevBtn.addEventListener('click', () => {
+        SoundFX.click();
+        riddleIdx = (riddleIdx - 1 + riddles.length) % riddles.length;
+        riddleShowHint = false;
+        AppStorage.saveRiddleState(user.id, { idx: riddleIdx });
+        renderRiddlesView(ws);
+      });
+    }
 
     ws.querySelector('#btn-riddle-next').addEventListener('click', () => {
       SoundFX.click();
-      riddleIdx = (riddleIdx + 1) % riddles.length;
+      if (isInfMode) {
+        infiniteRiddleCurrent = window.InfiniteRiddleGenerator.generateOne(currentGrade);
+      } else {
+        riddleIdx = (riddleIdx + 1) % riddles.length;
+        AppStorage.saveRiddleState(user.id, { idx: riddleIdx });
+      }
       riddleShowHint = false;
       renderRiddlesView(ws);
     });
@@ -1285,6 +1455,7 @@ window.App = (function () {
           riddleStreak++;
           SoundFX.correct();
           const res = AppStorage.solveRiddle(user.id, r.id, 5);
+          AppStorage.saveRiddleState(user.id, { streak: riddleStreak, idx: riddleIdx, scope: riddleScope });
           refreshHeaderStats();
           if (streakChip) streakChip.textContent = `🔥 Chuỗi đúng: ${riddleStreak}`;
           if (solvedChip && res && res.user) solvedChip.textContent = `✅ Đã giải: ${res.user.solvedRiddles.length} câu`;
@@ -1296,6 +1467,7 @@ window.App = (function () {
           `;
         } else {
           riddleStreak = 0;
+          AppStorage.saveRiddleState(user.id, { streak: 0, idx: riddleIdx, scope: riddleScope });
           if (streakChip) streakChip.textContent = `🔥 Chuỗi đúng: 0`;
           SoundFX.wrong();
           fb.innerHTML = `
@@ -1313,21 +1485,59 @@ window.App = (function () {
     const user = AppStorage.getCurrentUser();
     const unlocked = isGamesUnlocked(user);
     const st = AppStorage.loadData().settings;
-    const hs = user.highScores || { memory: 0, catcher: 0, mole: 0, snake: 0 };
+    const hs = user.highScores || {};
 
     const games = [
+      {
+        id: 'balloon',
+        icon: '🎈',
+        bg: '#ffe4e6',
+        tag: `Chuẩn Lớp ${currentGrade}`,
+        title: 'Bắn Bóng Phép Tính',
+        desc: `Bấm thật nhanh quả bóng mang đáp án đúng theo trình độ Toán Lớp ${currentGrade} trong 45 giây để tạo Combo khủng!`,
+        best: hs.balloon || 0
+      },
+      {
+        id: 'rocket',
+        icon: '🚀',
+        bg: '#e0f2fe',
+        tag: `Chuẩn Lớp ${currentGrade}`,
+        title: 'Đua Tên Lửa Vũ Trụ',
+        desc: `Lái tên lửa 3 làn bay qua đúng cổng phép tính Lớp ${currentGrade} (hỗ trợ cảm ứng, nút làn và phím mũi tên)!`,
+        best: hs.rocket || 0
+      },
+      {
+        id: 'wordmatch',
+        icon: '🎯',
+        bg: '#ede9fe',
+        tag: `Chuẩn Lớp ${currentGrade}`,
+        title: 'Ghép Từ Siêu Tốc',
+        desc: `Thử thách 60 giây ghép cặp từ vựng Tiếng Anh – Việt Lớp ${currentGrade} hoặc Từ Đồng Nghĩa / Trái Nghĩa!`,
+        best: hs.wordmatch || 0
+      },
+      {
+        id: 'sliding',
+        icon: '🧩',
+        bg: '#fef9c3',
+        tag: 'Tư duy Logic',
+        title: 'Xếp Hình Trượt 3×3',
+        desc: 'Trò chơi trượt ô kinh điển với 3 chủ đề Số 1–8, Thú cưng & Vũ trụ — rèn trí thông minh không gian!',
+        best: hs.sliding || 0
+      },
       {
         id: 'memory',
         icon: '🃏',
         bg: '#e0e7ff',
+        tag: `Chuẩn Lớp ${currentGrade}`,
         title: 'Lật Thẻ Trí Nhớ',
-        desc: 'Rèn trí nhớ siêu phàm với 3 chủ đề: Động vật, Ghép từ Tiếng Anh và Ghép Phép tính Toán!',
+        desc: `Rèn trí nhớ siêu phàm với 3 chủ đề: Động vật, Ghép Tiếng Anh và Ghép Phép tính theo Lớp ${currentGrade}!`,
         best: hs.memory || 0
       },
       {
         id: 'catcher',
         icon: '⭐',
         bg: '#fef3c7',
+        tag: 'Phản xạ nhanh',
         title: 'Hứng Sao Vũ Trụ',
         desc: 'Điều khiển giỏ hứng thật nhiều Ngôi sao và Vương miện rơi từ bầu trời, khéo léo né Bom!',
         best: hs.catcher || 0
@@ -1336,6 +1546,7 @@ window.App = (function () {
         id: 'mole',
         icon: '🐹',
         bg: '#dcfce7',
+        tag: 'Phản xạ nhanh',
         title: 'Đập Chuột Nhanh Tay',
         desc: 'Thử tài phản xạ nhanh trong 30 giây: chạm chuột và ngôi sao vàng, tránh chạm bom!',
         best: hs.mole || 0
@@ -1344,8 +1555,9 @@ window.App = (function () {
         id: 'snake',
         icon: '🐍',
         bg: '#fce7f3',
+        tag: 'Kinh điển',
         title: 'Rắn Săn Táo Cổ Điển',
-        desc: 'Điều khiển chú rắn đáng yêu ăn thật nhiều táo đỏ chín mọng (hỗ trợ cả bàn phím & nút bấm).',
+        desc: 'Điều khiển chú rắn đáng yêu ăn thật nhiều táo đỏ chín mọng (hỗ trợ cả bàn phím & nút bấm điện thoại).',
         best: hs.snake || 0
       }
     ];
@@ -1356,7 +1568,7 @@ window.App = (function () {
           <div>
             <strong>🔒 Góc giải trí đang tạm khóa!</strong>
             <p style="font-size:0.9rem; color:#92400e; margin-top:4px;">
-              Bé hãy hoàn thành ít nhất <strong>${st.minLessonsToUnlockGames} bài học</strong> để mở khóa tất cả trò chơi nhé!
+              Bé hãy hoàn thành ít nhất <strong>${st.minLessonsToUnlockGames} bài học</strong> để mở khóa tất cả 8 trò chơi nhé!
               (Hiện tại: ${user.completedLessons?.length || 0}/${st.minLessonsToUnlockGames} bài)
             </p>
           </div>
@@ -1365,8 +1577,8 @@ window.App = (function () {
       ` : `
         <div class="games-lock-banner" style="background:linear-gradient(135deg,#ecfdf5,#d1fae5); border-color:#34d399;">
           <div>
-            <strong>🎉 Chào mừng đến Góc Giải Trí sau giờ học!</strong>
-            <p style="font-size:0.9rem; color:#065f46; margin-top:2px;">Chơi vui vẻ và lập kỷ lục điểm cao để nhận thêm Sao thưởng nhé!</p>
+            <strong>🎉 Kho 8 Trò Chơi Giải Trí &amp; Tư Duy Lớp ${currentGrade}!</strong>
+            <p style="font-size:0.9rem; color:#065f46; margin-top:2px;">Kỷ lục điểm cao và Sao thưởng được lưu riêng cho tài khoản <strong>${esc(user.fullName)}</strong>!</p>
           </div>
         </div>
       `}
@@ -1374,7 +1586,10 @@ window.App = (function () {
       <div class="games-grid">
         ${games.map(g => `
           <div class="game-card">
-            <div class="game-icon-box" style="background:${g.bg};">${g.icon}</div>
+            <div class="card-top-row">
+              <div class="game-icon-box" style="background:${g.bg};">${g.icon}</div>
+              <span class="source-tag">${esc(g.tag)}</span>
+            </div>
             <h3>${g.title}</h3>
             <p>${g.desc}</p>
             <div class="card-meta-row">
@@ -1399,7 +1614,7 @@ window.App = (function () {
     ws.querySelectorAll('.btn-play-game').forEach(btn => {
       btn.addEventListener('click', () => {
         SoundFX.click();
-        MiniGames.openGame(btn.dataset.gid);
+        MiniGames.openGame(btn.dataset.gid, currentGrade);
       });
     });
   }
@@ -1421,7 +1636,7 @@ window.App = (function () {
         <tr class="${u.id === me.id ? 'is-me' : ''}">
           <td><span class="rank-badge ${idx < 3 ? 'rank-' + (idx + 1) : ''}">${idx + 1}</span></td>
           <td>${esc(u.avatar)} <strong>${esc(u.fullName)}</strong> ${u.id === me.id ? '<span class="pill-tag">Bạn</span>' : ''}</td>
-          <td>Lớp ${u.grade}</td>
+          <td>${esc(AppStorage.formatClassLabel(u))}</td>
           <td>${u.completedLessons?.length || 0} bài • ${u.solvedRiddles?.length || 0} đố vui</td>
           <td><strong style="color:#d97706;">⭐ ${u.stars || 0}</strong></td>
         </tr>

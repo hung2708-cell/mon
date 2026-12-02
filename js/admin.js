@@ -99,11 +99,17 @@ window.AdminPanel = (function () {
                 <option value="admin" ${editingUser && editingUser.role === 'admin' ? 'selected' : ''}>👑 Quản trị viên (Admin)</option>
               </select>
             </div>
-            <div class="form-group">
-              <label>Phân lớp (Lớp 1 – Lớp 5)</label>
-              <select id="au-grade">
-                ${[1, 2, 3, 4, 5].map(g => `<option value="${g}" ${editingUser && Number(editingUser.grade) === g ? 'selected' : ''}>Lớp ${g}</option>`).join('')}
-              </select>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div class="form-group">
+                <label>Khối lớp (1 – 5)</label>
+                <select id="au-grade">
+                  ${[1, 2, 3, 4, 5].map(g => `<option value="${g}" ${editingUser && Number(editingUser.grade) === g ? 'selected' : ''}>Lớp ${g}</option>`).join('')}
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Tên lớp chi tiết (VD: 2A, 3B)</label>
+                <input type="text" id="au-classname" value="${editingUser ? esc(editingUser.className || '') : ''}" placeholder="VD: 2A" />
+              </div>
             </div>
             <div class="form-group">
               <label>Chọn ảnh đại diện</label>
@@ -112,9 +118,12 @@ window.AdminPanel = (function () {
               </div>
             </div>
             <label class="checkbox-row">
-              <input type="checkbox" id="au-allow-all" ${!editingUser || editingUser.allowAllGrades ? 'checked' : ''} />
-              <span>Cho phép xem các tab lớp khác (bỏ chọn = khóa chỉ xem lớp mình)</span>
+              <input type="checkbox" id="au-allow-all" ${editingUser ? (editingUser.allowAllGrades ? 'checked' : '') : ''} />
+              <span>Cho phép xem các khối lớp khác (mặc định khóa chỉ xem đúng lớp của học sinh)</span>
             </label>
+            <div style="font-size:0.8rem; color:#475569; background:#eef2ff; padding:8px 10px; border-radius:10px; margin-bottom:10px;">
+              🔒 Mỗi tài khoản có hồ sơ Sao, bài đã học, đố vui và kỷ lục trò chơi <strong>hoàn toàn độc lập</strong>, không ảnh hưởng tới tài khoản khác.
+            </div>
             <div style="display:flex; gap:8px; margin-top:12px;">
               <button type="submit" class="btn btn-primary btn-block">${editingUser ? '💾 Lưu thay đổi' : '✅ Tạo tài khoản'}</button>
               ${editingUser ? '<button type="button" id="au-cancel-edit" class="btn btn-outline">Hủy</button>' : ''}
@@ -154,12 +163,13 @@ window.AdminPanel = (function () {
                     <td>
                       ${u.role === 'admin'
                         ? '<span class="pill-tag tag-admin">Admin</span>'
-                        : `<span class="pill-tag">Lớp ${u.grade}</span> ${u.allowAllGrades ? '<small>(Xem tất cả)</small>' : '<small style="color:#dc2626">(Chỉ lớp ' + u.grade + ')</small>'}`
+                        : `<span class="pill-tag">${esc(AppStorage.formatClassLabel(u))}</span> ${u.allowAllGrades ? '<small>(Xem tất cả)</small>' : '<small style="color:#dc2626">(Chỉ lớp ' + u.grade + ')</small>'}`
                       }
                     </td>
                     <td>⭐ ${u.stars || 0}</td>
-                    <td>
+                    <td style="white-space:nowrap;">
                       <button class="btn btn-outline btn-sm btn-edit-user" data-id="${u.id}">Sửa</button>
+                      ${u.role === 'student' ? `<button class="btn btn-outline btn-sm btn-reset-user" data-id="${u.id}" title="Đặt lại điểm/tiến độ riêng của học sinh này">🔄</button>` : ''}
                       <button class="btn btn-danger btn-sm btn-del-user" data-id="${u.id}">Xóa</button>
                     </td>
                   </tr>
@@ -205,31 +215,43 @@ window.AdminPanel = (function () {
       const password = container.querySelector('#au-password').value;
       const role = container.querySelector('#au-role').value;
       const grade = Number(container.querySelector('#au-grade').value);
+      const className = container.querySelector('#au-classname').value.trim();
       const allowAllGrades = container.querySelector('#au-allow-all').checked;
 
       let res;
       if (editingUserId) {
-        const payload = { fullName, username, role, grade, avatar: selectedAvatar, allowAllGrades };
+        const payload = { fullName, username, role, grade, className, avatar: selectedAvatar, allowAllGrades };
         if (password.trim()) payload.password = password.trim();
         res = AppStorage.updateUser(editingUserId, payload);
       } else {
-        res = AppStorage.createUser({ fullName, username, password, role, grade, avatar: selectedAvatar, allowAllGrades });
+        res = AppStorage.createUser({ fullName, username, password, role, grade, className, avatar: selectedAvatar, allowAllGrades });
       }
 
       if (!res.ok) {
         App.toast(res.error, 'error');
         return;
       }
-      App.toast(editingUserId ? 'Đã cập nhật tài khoản!' : `Đã tạo tài khoản cho ${res.user.fullName} (Lớp ${res.user.grade})!`, 'success');
+      App.toast(editingUserId ? 'Đã cập nhật tài khoản!' : `Đã tạo tài khoản cho ${res.user.fullName} (${AppStorage.formatClassLabel(res.user)})!`, 'success');
       editingUserId = null;
       renderUsersTab(container);
     });
 
-    // Edit & Delete actions
+    // Edit, Reset & Delete actions
     container.querySelectorAll('.btn-edit-user').forEach(btn => {
       btn.addEventListener('click', () => {
         editingUserId = btn.dataset.id;
         renderUsersTab(container);
+      });
+    });
+
+    container.querySelectorAll('.btn-reset-user').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!confirm('Đặt lại toàn bộ Sao, bài đã học và kỷ lục trò chơi của RIÊNG tài khoản này? (Không ảnh hưởng các tài khoản khác)')) return;
+        const res = AppStorage.resetUserProgress(btn.dataset.id);
+        if (res.ok) {
+          App.toast(`Đã đặt lại tiến độ riêng của ${res.user.fullName}.`, 'info');
+          renderUsersTab(container);
+        }
       });
     });
 
@@ -255,15 +277,19 @@ window.AdminPanel = (function () {
           Nhập danh sách họ tên học sinh (mỗi em 1 dòng). Hệ thống sẽ tự động tạo tên đăng nhập không dấu gắn với lớp đã chọn!
         </p>
         <form id="bulk-create-form">
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+          <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px;">
             <div class="form-group">
-              <label>Chọn lớp</label>
+              <label>Chọn khối lớp</label>
               <select id="bulk-grade">
                 ${[1, 2, 3, 4, 5].map(g => `<option value="${g}">Lớp ${g}</option>`).join('')}
               </select>
             </div>
             <div class="form-group">
-              <label>Mật khẩu mặc định chung</label>
+              <label>Tên lớp (VD: 2A, 3B)</label>
+              <input type="text" id="bulk-classname" placeholder="VD: 2A" />
+            </div>
+            <div class="form-group">
+              <label>Mật khẩu mặc định</label>
               <input type="text" id="bulk-pass" value="123456" required />
             </div>
           </div>
@@ -284,6 +310,7 @@ window.AdminPanel = (function () {
     container.querySelector('#bulk-create-form').addEventListener('submit', e => {
       e.preventDefault();
       const grade = Number(container.querySelector('#bulk-grade').value);
+      const className = (container.querySelector('#bulk-classname').value || '').trim();
       const password = container.querySelector('#bulk-pass').value.trim() || '123456';
       const allowAllGrades = container.querySelector('#bulk-allow-all').checked;
       const lines = container.querySelector('#bulk-names').value
@@ -298,6 +325,7 @@ window.AdminPanel = (function () {
 
       const created = [];
       const errors = [];
+      const classSlug = removeVietnameseTones(className || `l${grade}`).toLowerCase().replace(/[^a-z0-9]/g, '') || `l${grade}`;
       lines.forEach((fullName, idx) => {
         const slug = removeVietnameseTones(fullName)
           .toLowerCase()
@@ -306,12 +334,12 @@ window.AdminPanel = (function () {
           .split(/\s+/)
           .slice(-2)
           .join('_');
-        let username = `${slug}_l${grade}`;
+        let username = `${slug}_${classSlug}`;
         const av = AVATARS[idx % (AVATARS.length - 1)];
-        let res = AppStorage.createUser({ fullName, username, password, grade, role: 'student', avatar: av, allowAllGrades });
+        let res = AppStorage.createUser({ fullName, username, password, grade, className, role: 'student', avatar: av, allowAllGrades });
         if (!res.ok) {
-          username = `${slug}_l${grade}_${Math.floor(10 + Math.random() * 89)}`;
-          res = AppStorage.createUser({ fullName, username, password, grade, role: 'student', avatar: av, allowAllGrades });
+          username = `${slug}_${classSlug}_${Math.floor(10 + Math.random() * 89)}`;
+          res = AppStorage.createUser({ fullName, username, password, grade, className, role: 'student', avatar: av, allowAllGrades });
         }
         if (res.ok) created.push(res.user);
         else errors.push(`${fullName}: ${res.error}`);
@@ -363,12 +391,14 @@ window.AdminPanel = (function () {
           <tbody>
             ${students.sort((a, b) => (b.stars || 0) - (a.stars || 0)).map(u => {
               const hs = u.highScores || {};
-              const bestGame = Math.max(hs.memory || 0, hs.catcher || 0, hs.mole || 0, hs.snake || 0);
+              const bestGame = Math.max(0, ...Object.values(hs).map(v => Number(v) || 0));
+              const ps = u.practiceStats || {};
+              const acc = ps.totalAnswered ? Math.round((ps.totalCorrect / ps.totalAnswered) * 100) : 0;
               return `
                 <tr>
                   <td>${esc(u.avatar)} <strong>${esc(u.fullName)}</strong> <small>(${esc(u.username)})</small></td>
-                  <td><span class="pill-tag">Lớp ${u.grade}</span></td>
-                  <td>${u.completedLessons?.length || 0} bài</td>
+                  <td><span class="pill-tag">${esc(AppStorage.formatClassLabel(u))}</span></td>
+                  <td>${u.completedLessons?.length || 0} bài ${ps.totalAnswered ? `<small>(${ps.totalCorrect}/${ps.totalAnswered} câu • ${acc}%)</small>` : ''}</td>
                   <td>${u.solvedRiddles?.length || 0} câu</td>
                   <td><strong>⭐ ${u.stars || 0}</strong></td>
                   <td>🎮 ${bestGame} điểm</td>

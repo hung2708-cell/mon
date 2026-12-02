@@ -106,8 +106,9 @@ window.PracticeGenerator = (function () {
   }
 
   function genG1Adv() {
-    if (window.SpecialMathGenerators && Math.random() < 0.35) {
-      return window.SpecialMathGenerators['g1-thanh-phan-thay-doi']();
+    if (window.SpecialMathGenerators && Math.random() < 0.65) {
+      const key = pick(['g1-thanh-phan-thay-doi', 'g1-xep-hang-them-bot', 'g1-quy-luat-bieu-tuong']);
+      if (window.SpecialMathGenerators[key]) return window.SpecialMathGenerators[key]();
     }
     const type = rand(1, 4);
     if (type === 1) {
@@ -168,9 +169,9 @@ window.PracticeGenerator = (function () {
   }
 
   function genG2Adv() {
-    if (window.SpecialMathGenerators && Math.random() < 0.55) {
-      const key = pick(['g2-so-hang-tong', 'g2-thay-doi-tong', 'g2-hieu-so-bi-tru', 'g2-cau-tao-so']);
-      return window.SpecialMathGenerators[key]();
+    if (window.SpecialMathGenerators && Math.random() < 0.75) {
+      const key = pick(['g2-so-hang-tong', 'g2-thay-doi-tong', 'g2-hieu-so-bi-tru', 'g2-cau-tao-so', 'g2-tinh-nhanh-tim-x', 'g2-tuoi-thoi-gian-trong-cay']);
+      if (window.SpecialMathGenerators[key]) return window.SpecialMathGenerators[key]();
     }
     const type = rand(1, 4);
     if (type === 1) {
@@ -230,8 +231,9 @@ window.PracticeGenerator = (function () {
   }
 
   function genG3Adv() {
-    if (window.SpecialMathGenerators && Math.random() < 0.4) {
-      return window.SpecialMathGenerators['g3-thay-doi-tong-hieu-tich']();
+    if (window.SpecialMathGenerators && Math.random() < 0.7) {
+      const key = pick(['g3-thay-doi-tong-hieu-tich', 'g3-tinh-nguoc-rut-ve-don-vi', 'g3-hinh-hoc-chu-vi-dien-tich']);
+      if (window.SpecialMathGenerators[key]) return window.SpecialMathGenerators[key]();
     }
     const type = rand(1, 4);
     if (type === 1) {
@@ -292,6 +294,10 @@ window.PracticeGenerator = (function () {
   }
 
   function genG4Adv() {
+    if (window.SpecialMathGenerators && Math.random() < 0.65) {
+      const key = pick(['g4-tong-hieu-tong-ti-an', 'g4-day-so-gauss-tbc']);
+      if (window.SpecialMathGenerators[key]) return window.SpecialMathGenerators[key]();
+    }
     const type = rand(1, 4);
     if (type === 1) {
       // Tổng dãy số cách đều (Gauss)
@@ -348,6 +354,10 @@ window.PracticeGenerator = (function () {
   }
 
   function genG5Adv() {
+    if (window.SpecialMathGenerators && Math.random() < 0.65) {
+      const key = pick(['g5-chuyen-dong-gia-thiet-tam', 'g5-ti-so-phan-tram-hinh-hoc']);
+      if (window.SpecialMathGenerators[key]) return window.SpecialMathGenerators[key]();
+    }
     const type = rand(1, 4);
     if (type === 1) {
       // Chuyển động ngược chiều gặp nhau
@@ -396,5 +406,24 @@ window.PracticeGenerator = (function () {
     return questions;
   }
 
-  return { generateMathSet, shuffle };
+  function generateOneQuestion(grade, topic = 'all') {
+    const g = Number(grade) || 2;
+    if (topic === 'math-sgk') return generateMathSet(g, 'sgk', 1)[0];
+    if (topic === 'math-adv') return generateMathSet(g, 'adv', 1)[0];
+    if (topic === 'tv' && window.MultiSubjectRandom) {
+      return window.MultiSubjectRandom.generateVietnameseQuestions(g, 1)[0];
+    }
+    if (topic === 'english' && window.MultiSubjectRandom) {
+      return window.MultiSubjectRandom.generateEnglishQuestions(g, 1)[0];
+    }
+    // Mixed all subjects
+    const r = Math.random();
+    if (r < 0.35) return generateMathSet(g, 'adv', 1)[0];
+    if (r < 0.65) return generateMathSet(g, 'sgk', 1)[0];
+    if (r < 0.82 && window.MultiSubjectRandom) return window.MultiSubjectRandom.generateVietnameseQuestions(g, 1)[0];
+    if (window.MultiSubjectRandom) return window.MultiSubjectRandom.generateEnglishQuestions(g, 1)[0];
+    return generateMathSet(g, 'sgk', 1)[0];
+  }
+
+  return { generateMathSet, generateOneQuestion, shuffle };
 })();
