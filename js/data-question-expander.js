@@ -185,7 +185,9 @@ window.QuestionExpander = (function () {
       (lesson.isAdvanced && lesson.subjectName.toLowerCase().includes('tiếng việt'));
     const isEnglish = lesson.subject === 'tienganh';
 
-    if (isMathLike && window.PracticeGenerator) {
+    if (lesson.generatorKey && window.SpecialMathGenerators && window.SpecialMathGenerators[lesson.generatorKey]) {
+      dynamicPool = window.SpecialMathGenerators.generateTopicSet(lesson.generatorKey, targetCount + 6);
+    } else if (isMathLike && window.PracticeGenerator) {
       const mode = lesson.isAdvanced ? 'adv' : 'sgk';
       dynamicPool = window.PracticeGenerator.generateMathSet(grade, mode, targetCount + 6);
     } else if (isVietnameseLike && window.MultiSubjectRandom) {

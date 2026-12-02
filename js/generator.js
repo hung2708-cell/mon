@@ -106,6 +106,9 @@ window.PracticeGenerator = (function () {
   }
 
   function genG1Adv() {
+    if (window.SpecialMathGenerators && Math.random() < 0.35) {
+      return window.SpecialMathGenerators['g1-thanh-phan-thay-doi']();
+    }
     const type = rand(1, 4);
     if (type === 1) {
       // Dãy số quy luật +2 hoặc +3
@@ -165,6 +168,10 @@ window.PracticeGenerator = (function () {
   }
 
   function genG2Adv() {
+    if (window.SpecialMathGenerators && Math.random() < 0.55) {
+      const key = pick(['g2-so-hang-tong', 'g2-thay-doi-tong', 'g2-hieu-so-bi-tru', 'g2-cau-tao-so']);
+      return window.SpecialMathGenerators[key]();
+    }
     const type = rand(1, 4);
     if (type === 1) {
       // Hiệu số tuổi không đổi
@@ -223,6 +230,9 @@ window.PracticeGenerator = (function () {
   }
 
   function genG3Adv() {
+    if (window.SpecialMathGenerators && Math.random() < 0.4) {
+      return window.SpecialMathGenerators['g3-thay-doi-tong-hieu-tich']();
+    }
     const type = rand(1, 4);
     if (type === 1) {
       // Tính ngược từ cuối

@@ -21,6 +21,7 @@ window.MultiSubjectRandom = (function () {
     const indexed = qObj.opts.map((text, i) => ({ text, isAns: i === qObj.ans }));
     const mixed = shuffle(indexed);
     return {
+      ...qObj,
       q: qObj.q,
       opts: mixed.map(x => x.text),
       ans: mixed.findIndex(x => x.isAns),

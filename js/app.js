@@ -24,6 +24,10 @@ window.App = (function () {
   let quizCombo = 0;
   let quizLifelines = 2; // 2 lượt trợ giúp 50:50 mỗi bài
   let quizAnswered = false;
+  let lessonViewTab = 'practice'; // 'guide' | 'practice'
+  let practiceInputMode = 'choice'; // 'choice' | 'typing'
+  let quizShowHint = false;
+  let quizShowFormulaDrawer = false;
   let examTimerInterval = null;
   let examTimeLeft = 0;
 
@@ -226,10 +230,13 @@ window.App = (function () {
     const allGradeLessons = AppStorage.getLessonsForGrade(currentGrade);
     const modeLessons = allGradeLessons.filter(l => Boolean(l.isAdvanced) === Boolean(onlyAdvanced));
 
+    const hasSpecialMath = allGradeLessons.some(l => l.topicGroup === 'special-math');
+
     const filtered = modeLessons.filter(l => {
       let matchSubj = true;
       if (onlyAdvanced) {
-        if (advancedFilter === 'toan') matchSubj = l.subjectName.toLowerCase().includes('toán');
+        if (advancedFilter === 'special') matchSubj = l.topicGroup === 'special-math';
+        else if (advancedFilter === 'toan') matchSubj = l.subjectName.toLowerCase().includes('toán');
         else if (advancedFilter === 'tiengviet') matchSubj = l.subjectName.toLowerCase().includes('tiếng việt');
       } else {
         if (subjectFilter === 'de') {
@@ -247,6 +254,7 @@ window.App = (function () {
       ? `
         <div class="filter-pills">
           <button class="filter-pill ${advancedFilter === 'all' ? 'active' : ''}" data-adv="all">🏆 Tất cả nâng cao</button>
+          ${hasSpecialMath ? `<button class="filter-pill ${advancedFilter === 'special' ? 'active' : ''}" data-adv="special">🎯 Tìm Số hạng • Tổng – Hiệu</button>` : ''}
           <button class="filter-pill ${advancedFilter === 'toan' ? 'active' : ''}" data-adv="toan">🧠 Toán Tư Duy</button>
           <button class="filter-pill ${advancedFilter === 'tiengviet' ? 'active' : ''}" data-adv="tiengviet">✍️ Tiếng Việt Nâng Cao</button>
         </div>
@@ -266,7 +274,21 @@ window.App = (function () {
         </div>
       `;
 
+    const specialBannerHtml = !onlyAdvanced && hasSpecialMath
+      ? `
+        <div class="special-promo-banner">
+          <div class="special-promo-text">
+            <span class="pill-tag" style="background:#fef3c7; color:#92400e;">✨ MỚI • HƯỚNG DẪN CHI TIẾT + BÀI TẬP</span>
+            <h4>Chuyên đề Toán Tư Duy Lớp ${currentGrade}: Tìm Số hạng, Cấu tạo Số &amp; Sự thay đổi Tổng – Hiệu</h4>
+            <p>Có bảng tra nhanh, ví dụ mẫu giải chi tiết từng bước, hỗ trợ cả Trắc nghiệm lẫn Tự điền đáp số trên điện thoại &amp; máy tính.</p>
+          </div>
+          <button type="button" id="btn-jump-special-math" class="btn btn-warning">🎯 Học &amp; Luyện ngay</button>
+        </div>
+      `
+      : '';
+
     ws.innerHTML = `
+      ${specialBannerHtml}
       <div class="section-toolbar">
         ${subjectPillsHtml}
         <div class="search-box">
@@ -284,20 +306,22 @@ window.App = (function () {
             ${filtered.map(l => {
               const isDone = (user.completedLessons || []).includes(l.id);
               const subjClass = `subj-${l.isAdvanced ? 'nangcao' : l.subject}`;
+              const hasGuide = Boolean(l.guide);
               return `
-                <article class="lesson-card ${isDone ? 'completed' : ''} ${l.isAdvanced ? 'is-advanced' : ''}">
+                <article class="lesson-card ${isDone ? 'completed' : ''} ${l.isAdvanced ? 'is-advanced' : ''} ${hasGuide ? 'has-detailed-guide' : ''}">
                   <div class="card-top-row">
                     <span class="subject-badge ${subjClass}">${l.isAdvanced ? '🏆 ' : ''}${esc(l.subjectName)}</span>
                     <span class="source-tag">${esc(l.source)}</span>
                   </div>
                   <h3 class="card-title">${esc(l.title)}</h3>
                   <p class="card-desc">${esc(l.desc)}</p>
+                  ${hasGuide ? `<div class="guide-feature-chips"><span>📘 Hướng dẫn từng bước</span><span>📝 ${l.guide.examples.length} ví dụ mẫu</span><span>⌨️ Trắc nghiệm / Tự điền</span></div>` : ''}
                   <div class="card-meta-row">
                     <span>⭐ +${l.stars} sao • ${Math.max(10, l.questions.length)} câu hỏi</span>
                     ${isDone ? '<span class="done-pill">✅ Đã hoàn thành</span>' : ''}
                   </div>
                   <button class="btn ${l.isAdvanced ? 'btn-warning' : 'btn-primary'} btn-block btn-open-lesson" data-lid="${l.id}">
-                    ${isDone ? '🔁 Ôn tập lại' : (l.isAdvanced ? '🚀 Thử thách ngay' : '📖 Học &amp; Chơi ngay')}
+                    ${isDone ? '🔁 Ôn tập &amp; Đổi đề mới' : (hasGuide ? '📘 Xem hướng dẫn &amp; Làm bài' : (l.isAdvanced ? '🚀 Thử thách ngay' : '📖 Học &amp; Chơi ngay'))}
                   </button>
                 </article>
               `;
@@ -305,6 +329,17 @@ window.App = (function () {
            </div>`
       }
     `;
+
+    const jumpBtn = ws.querySelector('#btn-jump-special-math');
+    if (jumpBtn) {
+      jumpBtn.addEventListener('click', () => {
+        SoundFX.click();
+        currentMode = 'advanced';
+        advancedFilter = 'special';
+        refreshAll();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    }
 
     ws.querySelectorAll('[data-subj]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -389,6 +424,10 @@ window.App = (function () {
     quizCombo = 0;
     quizLifelines = 2;
     quizAnswered = false;
+    quizShowHint = false;
+    quizShowFormulaDrawer = false;
+    lessonViewTab = (lesson.guide && !forceFresh && !lesson.timeLimitSeconds) ? 'guide' : 'practice';
+    practiceInputMode = 'choice';
 
     document.getElementById('modal-lesson-tag').textContent = lesson.isGenerated
       ? lesson.subjectName
@@ -397,6 +436,8 @@ window.App = (function () {
     document.getElementById('lesson-modal').classList.remove('hidden');
     if (lesson.timeLimitSeconds) startExamTimer(lesson.timeLimitSeconds);
     renderLessonStep();
+    const modalBody = document.getElementById('modal-lesson-body');
+    if (modalBody) modalBody.scrollTop = 0;
   }
 
   function closeLessonModal() {
@@ -405,10 +446,141 @@ window.App = (function () {
     activeLesson = null;
   }
 
+  function renderDetailedGuideHtml(l) {
+    const g = l.guide;
+    const rulesHtml = g && g.rules && g.rules.length
+      ? `
+        <div class="guide-section">
+          <h4 class="guide-section-title">📌 Quy tắc &amp; Phương pháp giải</h4>
+          <div class="guide-rules-grid">
+            ${g.rules.map(r => `
+              <div class="guide-rule-card">
+                <span class="guide-rule-badge">${esc(r.badge)}</span>
+                <h5>${esc(r.title)}</h5>
+                <p>${esc(r.body)}</p>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `
+      : '';
+
+    const cheatSheetHtml = g && g.cheatSheet
+      ? `
+        <div class="guide-section">
+          <h4 class="guide-section-title">${esc(g.cheatSheet.title)}</h4>
+          <div class="guide-table-wrap">
+            <table class="guide-table">
+              <thead>
+                <tr>${g.cheatSheet.headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr>
+              </thead>
+              <tbody>
+                ${g.cheatSheet.rows.map(row => `
+                  <tr>${row.map((cell, ci) => `<td class="${ci === 1 ? 'guide-cell-highlight' : ''}">${esc(cell)}</td>`).join('')}</tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `
+      : '';
+
+    const examplesHtml = g && g.examples && g.examples.length
+      ? `
+        <div class="guide-section">
+          <h4 class="guide-section-title">📝 Ví dụ mẫu giải chi tiết từng bước</h4>
+          <div class="guide-examples-list">
+            ${g.examples.map(ex => `
+              <article class="guide-example-card">
+                <div class="guide-ex-label">${esc(ex.label)}</div>
+                <div class="guide-ex-problem"><strong>Đề bài:</strong> ${esc(ex.problem)}</div>
+                <div class="guide-ex-solution">
+                  <div class="guide-ex-sol-title">Bài giải:</div>
+                  <ul class="guide-steps-list">
+                    ${ex.steps.map(st => `<li>${esc(st)}</li>`).join('')}
+                  </ul>
+                  <div class="guide-ex-answer">✅ Đáp số: <strong>${esc(ex.answer)}</strong></div>
+                </div>
+              </article>
+            `).join('')}
+          </div>
+        </div>
+      `
+      : '';
+
+    return `
+      <div class="detailed-guide-wrap">
+        ${g && g.summary ? `<div class="guide-summary-callout">🎯 ${esc(g.summary)}</div>` : ''}
+
+        <div class="theory-box">
+          <h4>📘 Kiến thức trọng tâm (${esc(l.source)})</h4>
+          <ul class="theory-points">
+            ${(l.theory || []).map(pt => `<li>${esc(pt)}</li>`).join('')}
+          </ul>
+          ${l.tip ? `<div class="theory-tip">${esc(l.tip)}</div>` : ''}
+        </div>
+
+        ${rulesHtml}
+        ${cheatSheetHtml}
+        ${examplesHtml}
+
+        <div class="guide-cta-bar">
+          <button type="button" id="btn-start-practice-from-guide" class="btn btn-primary btn-lg btn-block">
+            ✏️ Đã hiểu rồi! Bắt đầu làm bài tập (${activeQuestions.length} câu) ➡️
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderSolutionFeedbackHtml(q, isCorrect, comboText, userTypedText = '') {
+    const hasSteps = Array.isArray(q.steps) && q.steps.length > 0;
+    const stepItems = hasSteps ? q.steps : [];
+    const regularSteps = stepItems.filter(s => !s.startsWith('Đáp số:'));
+    const answerLine = stepItems.find(s => s.startsWith('Đáp số:'));
+
+    const headerTitle = isCorrect
+      ? `🎉 Chính xác!${comboText}`
+      : `😅 Chưa đúng rồi!${userTypedText ? ` (Bé nhập: ${esc(userTypedText)})` : ''}`;
+
+    if (hasSteps) {
+      return `
+        <div class="explain-box detailed-explain ${isCorrect ? 'correct' : 'wrong'}">
+          <div class="explain-header"><strong>${headerTitle}</strong></div>
+          <div class="explain-sol-label">📝 Bài giải chi tiết:</div>
+          <ul class="explain-steps-list">
+            ${regularSteps.map(st => `<li>${esc(st)}</li>`).join('')}
+          </ul>
+          ${answerLine ? `<div class="explain-answer-pill">✅ ${esc(answerLine)}</div>` : ''}
+        </div>
+      `;
+    }
+
+    return `
+      <div class="explain-box ${isCorrect ? 'correct' : 'wrong'}">
+        <strong>${headerTitle}</strong> ${esc(q.explain)}
+      </div>
+    `;
+  }
+
   function renderLessonStep() {
     const body = document.getElementById('modal-lesson-body');
     const l = activeLesson;
     if (!l) return;
+
+    const hasGuideTab = Boolean(l.guide) || ((l.theory || []).length > 0 && !l.timeLimitSeconds);
+    const modalTabsHtml = hasGuideTab && quizIdx < activeQuestions.length
+      ? `
+        <div class="lesson-modal-tabs">
+          <button type="button" class="lesson-modal-tab ${lessonViewTab === 'guide' ? 'active' : ''}" data-ltab="guide">
+            📘 Hướng dẫn chi tiết
+          </button>
+          <button type="button" class="lesson-modal-tab ${lessonViewTab === 'practice' ? 'active' : ''}" data-ltab="practice">
+            ✏️ Làm bài tập (${Math.min(quizIdx + 1, activeQuestions.length)}/${activeQuestions.length})
+          </button>
+        </div>
+      `
+      : '';
 
     // Finished all questions
     if (quizIdx >= activeQuestions.length) {
@@ -438,11 +610,12 @@ window.App = (function () {
             Bé trả lời đúng <strong>${quizCorrectCount} / ${activeQuestions.length}</strong> câu hỏi • Điểm: <strong>${score10}/10</strong> (${gradeLabel})
           </p>
           ${rewardHtml}
-          <div style="display:flex; gap:10px; justify-content:center; margin-top:20px; flex-wrap:wrap;">
+          <div class="result-actions-row">
             ${l.isGenerated
               ? `<button id="btn-new-gen-pack" class="btn btn-warning">🔄 Tạo bộ đề mới hoàn toàn</button>`
               : `<button id="btn-retry-lesson" class="btn btn-warning">🔄 Đổi 10 câu luyện tập mới</button>`
             }
+            ${l.guide ? `<button id="btn-review-guide" class="btn btn-outline">📘 Xem lại hướng dẫn</button>` : ''}
             <button id="btn-go-games" class="btn btn-success">🎮 Giải trí với Trò chơi</button>
             <button id="btn-done-lesson" class="btn btn-primary">✅ Quay lại danh sách</button>
           </div>
@@ -462,6 +635,19 @@ window.App = (function () {
           openLessonModal(l, true);
         });
       }
+      const reviewGuideBtn = body.querySelector('#btn-review-guide');
+      if (reviewGuideBtn) {
+        reviewGuideBtn.addEventListener('click', () => {
+          SoundFX.click();
+          quizIdx = 0;
+          quizCorrectCount = 0;
+          quizCombo = 0;
+          quizAnswered = false;
+          lessonViewTab = 'guide';
+          renderLessonStep();
+          body.scrollTop = 0;
+        });
+      }
       body.querySelector('#btn-go-games').addEventListener('click', () => {
         closeLessonModal();
         currentMode = 'games';
@@ -471,11 +657,91 @@ window.App = (function () {
       return;
     }
 
+    // TAB 1: DETAILED GUIDE VIEW
+    if (lessonViewTab === 'guide' && hasGuideTab) {
+      body.innerHTML = `
+        ${modalTabsHtml}
+        ${renderDetailedGuideHtml(l)}
+      `;
+      body.querySelectorAll('[data-ltab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          SoundFX.click();
+          lessonViewTab = btn.dataset.ltab;
+          renderLessonStep();
+          body.scrollTop = 0;
+        });
+      });
+      const startBtn = body.querySelector('#btn-start-practice-from-guide');
+      if (startBtn) {
+        startBtn.addEventListener('click', () => {
+          SoundFX.click();
+          lessonViewTab = 'practice';
+          renderLessonStep();
+          body.scrollTop = 0;
+        });
+      }
+      return;
+    }
+
+    // TAB 2: INTERACTIVE PRACTICE VIEW
     const q = activeQuestions[quizIdx];
     const letters = ['A', 'B', 'C', 'D'];
+    const canTypeAnswer = typeof q.answerNumber === 'number' && !Number.isNaN(q.answerNumber);
+    const activeInputMode = canTypeAnswer ? practiceInputMode : 'choice';
+
+    const quickFormulaHtml = quizShowFormulaDrawer
+      ? `
+        <div class="quick-formula-drawer">
+          <div class="quick-formula-head">
+            <strong>📖 Quy tắc nhanh</strong>
+            <button type="button" id="btn-close-formula" class="btn-link-sm">Ẩn bớt ▲</button>
+          </div>
+          <ul class="theory-points" style="font-size:0.9rem;">
+            ${(l.theory || []).map(pt => `<li>${esc(pt)}</li>`).join('')}
+          </ul>
+          ${l.tip ? `<div class="theory-tip" style="margin-top:8px;">${esc(l.tip)}</div>` : ''}
+        </div>
+      `
+      : '';
+
+    const practiceInteractionHtml = activeInputMode === 'typing'
+      ? `
+        <div class="typing-answer-box">
+          <label for="typing-answer-input" class="typing-label">✏️ Nhập đáp số của bé:</label>
+          <div class="typing-input-row">
+            <input
+              type="text"
+              id="typing-answer-input"
+              class="typing-answer-input"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              autocomplete="off"
+              placeholder="Nhập số..."
+            />
+            ${q.unit ? `<span class="typing-unit-tag">${esc(q.unit)}</span>` : ''}
+            <button type="button" id="btn-submit-typing" class="btn btn-primary typing-submit-btn">✅ Kiểm tra</button>
+          </div>
+          <div class="numpad-grid" aria-label="Bàn phím số nhanh">
+            ${['1','2','3','4','5','6','7','8','9','⌫','0','Xóa'].map(k => `
+              <button type="button" class="numpad-btn ${k === '⌫' || k === 'Xóa' ? 'numpad-fn' : ''}" data-numkey="${k}">${k}</button>
+            `).join('')}
+          </div>
+        </div>
+      `
+      : `
+        <div class="quiz-options">
+          ${q.opts.map((opt, idx) => `
+            <button class="quiz-opt-btn" data-idx="${idx}">
+              <span class="opt-letter">${letters[idx]}</span>
+              <span>${esc(opt)}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
 
     body.innerHTML = `
-      ${quizIdx === 0 ? `
+      ${modalTabsHtml}
+      ${quizIdx === 0 && !l.guide && (l.theory || []).length > 0 ? `
         <div class="theory-box">
           <h4>📘 Kiến thức trọng tâm (${esc(l.source)})</h4>
           <ul class="theory-points">
@@ -494,26 +760,126 @@ window.App = (function () {
         </div>
       </div>
 
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+      <div class="quiz-progress-toolbar">
         <div class="progress-bar-track" style="flex:1; background:#e2e8f0; margin-bottom:0; height:8px;">
-          <div class="progress-bar-fill" style="width:${Math.round(((quizIdx) / activeQuestions.length) * 100)}%; background:linear-gradient(90deg,#6366f1,#ec4899);"></div>
+          <div class="progress-bar-fill" style="width:${Math.round((quizIdx / activeQuestions.length) * 100)}%; background:linear-gradient(90deg,#6366f1,#ec4899);"></div>
         </div>
-        <button type="button" id="btn-lifeline-5050" class="btn btn-outline btn-sm" ${quizLifelines <= 0 ? 'disabled' : ''} title="Loại bỏ 2 đáp án sai">
-          🎯 50:50 (${quizLifelines})
-        </button>
       </div>
 
-      <div class="quiz-question-text">${esc(q.q)}</div>
-      <div class="quiz-options">
-        ${q.opts.map((opt, idx) => `
-          <button class="quiz-opt-btn" data-idx="${idx}">
-            <span class="opt-letter">${letters[idx]}</span>
-            <span>${esc(opt)}</span>
-          </button>
-        `).join('')}
+      <div class="practice-tools-row">
+        ${canTypeAnswer ? `
+          <div class="input-mode-switch" role="group" aria-label="Chế độ trả lời">
+            <button type="button" class="mode-switch-btn ${activeInputMode === 'choice' ? 'active' : ''}" data-imode="choice">🔘 Trắc nghiệm</button>
+            <button type="button" class="mode-switch-btn ${activeInputMode === 'typing' ? 'active' : ''}" data-imode="typing">⌨️ Tự điền số</button>
+          </div>
+        ` : '<div></div>'}
+
+        <div class="practice-helper-btns">
+          ${q.hint ? `<button type="button" id="btn-quiz-hint" class="btn btn-outline btn-sm" ${quizShowHint ? 'disabled' : ''}>💡 Gợi ý</button>` : ''}
+          ${(l.theory || []).length > 0 ? `<button type="button" id="btn-toggle-formula" class="btn btn-outline btn-sm">📖 ${quizShowFormulaDrawer ? 'Ẩn quy tắc' : 'Quy tắc'}</button>` : ''}
+          ${activeInputMode === 'choice' ? `<button type="button" id="btn-lifeline-5050" class="btn btn-outline btn-sm" ${quizLifelines <= 0 ? 'disabled' : ''} title="Loại bỏ 2 đáp án sai">🎯 50:50 (${quizLifelines})</button>` : ''}
+        </div>
       </div>
+
+      ${quickFormulaHtml}
+
+      <div class="quiz-question-text">${esc(q.q)}</div>
+
+      ${quizShowHint && q.hint ? `<div class="riddle-hint-box">💡 <strong>Gợi ý từng bước:</strong> ${esc(q.hint)}</div>` : ''}
+
+      ${practiceInteractionHtml}
       <div id="lesson-quiz-feedback"></div>
     `;
+
+    // Tab switcher handler
+    body.querySelectorAll('[data-ltab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        lessonViewTab = btn.dataset.ltab;
+        renderLessonStep();
+        body.scrollTop = 0;
+      });
+    });
+
+    // Mode switch (Choice vs Typing)
+    body.querySelectorAll('[data-imode]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (quizAnswered) return;
+        SoundFX.click();
+        practiceInputMode = btn.dataset.imode;
+        renderLessonStep();
+      });
+    });
+
+    // Hint button
+    const btnHint = body.querySelector('#btn-quiz-hint');
+    if (btnHint) {
+      btnHint.addEventListener('click', () => {
+        SoundFX.click();
+        quizShowHint = true;
+        renderLessonStep();
+      });
+    }
+
+    // Formula drawer toggle
+    const btnFormula = body.querySelector('#btn-toggle-formula');
+    if (btnFormula) {
+      btnFormula.addEventListener('click', () => {
+        SoundFX.click();
+        quizShowFormulaDrawer = !quizShowFormulaDrawer;
+        renderLessonStep();
+      });
+    }
+    const btnCloseFormula = body.querySelector('#btn-close-formula');
+    if (btnCloseFormula) {
+      btnCloseFormula.addEventListener('click', () => {
+        SoundFX.click();
+        quizShowFormulaDrawer = false;
+        renderLessonStep();
+      });
+    }
+
+    function finalizeQuestionAnswer(isCorrect, userTypedText = '') {
+      quizAnswered = true;
+      const btn5050El = body.querySelector('#btn-lifeline-5050');
+      if (btn5050El) btn5050El.disabled = true;
+      const btnHintEl = body.querySelector('#btn-quiz-hint');
+      if (btnHintEl) btnHintEl.disabled = true;
+      body.querySelectorAll('[data-imode]').forEach(b => (b.disabled = true));
+
+      let comboText = '';
+      if (isCorrect) {
+        quizCorrectCount++;
+        quizCombo++;
+        SoundFX.correct();
+        if (quizCombo >= 3) {
+          comboText = ` 🔥 Chuỗi ${quizCombo} câu đúng liên tiếp!`;
+          if (quizCombo % 3 === 0) launchConfetti();
+        }
+      } else {
+        quizCombo = 0;
+        SoundFX.wrong();
+      }
+
+      const fb = body.querySelector('#lesson-quiz-feedback');
+      fb.innerHTML = `
+        ${renderSolutionFeedbackHtml(q, isCorrect, comboText, userTypedText)}
+        <div class="next-q-bar">
+          <button id="btn-next-q" class="btn btn-primary btn-lg">
+            ${quizIdx + 1 < activeQuestions.length ? 'Câu tiếp theo ➡️' : 'Xem kết quả 🏆'}
+          </button>
+        </div>
+      `;
+      fb.querySelector('#btn-next-q').addEventListener('click', () => {
+        SoundFX.click();
+        quizIdx++;
+        quizShowHint = false;
+        renderLessonStep();
+        body.scrollTop = 0;
+      });
+      // Smoothly scroll feedback into view on small phone screens
+      fb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
 
     // 50:50 Lifeline handler
     const btn5050 = body.querySelector('#btn-lifeline-5050');
@@ -538,52 +904,62 @@ window.App = (function () {
     }
 
     quizAnswered = false;
-    body.querySelectorAll('.quiz-opt-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
+
+    if (activeInputMode === 'typing') {
+      const inp = body.querySelector('#typing-answer-input');
+      const submitBtn = body.querySelector('#btn-submit-typing');
+
+      function checkTyped() {
         if (quizAnswered) return;
-        quizAnswered = true;
-        if (btn5050) btn5050.disabled = true;
-        const chosen = Number(btn.dataset.idx);
-        const isCorrect = chosen === q.ans;
-
-        body.querySelectorAll('.quiz-opt-btn').forEach((b, i) => {
-          b.disabled = true;
-          if (i === q.ans) b.classList.add('correct');
-          else if (i === chosen && !isCorrect) b.classList.add('wrong');
-        });
-
-        let comboText = '';
-        if (isCorrect) {
-          quizCorrectCount++;
-          quizCombo++;
-          SoundFX.correct();
-          if (quizCombo >= 3) {
-            comboText = ` 🔥 Chuỗi ${quizCombo} câu đúng liên tiếp!`;
-            if (quizCombo % 3 === 0) launchConfetti();
-          }
-        } else {
-          quizCombo = 0;
-          SoundFX.wrong();
+        const raw = (inp.value || '').trim();
+        if (!raw) {
+          toast('Bé hãy nhập đáp số trước khi bấm Kiểm tra nhé!', 'warning');
+          inp.focus();
+          return;
         }
+        const parsed = Number(raw.replace(/\s+/g, ''));
+        const isCorrect = !Number.isNaN(parsed) && parsed === q.answerNumber;
+        inp.disabled = true;
+        submitBtn.disabled = true;
+        body.querySelectorAll('.numpad-btn').forEach(b => (b.disabled = true));
+        inp.classList.add(isCorrect ? 'is-correct' : 'is-wrong');
+        finalizeQuestionAnswer(isCorrect, raw);
+      }
 
-        const fb = body.querySelector('#lesson-quiz-feedback');
-        fb.innerHTML = `
-          <div class="explain-box ${isCorrect ? 'correct' : 'wrong'}">
-            <strong>${isCorrect ? '🎉 Chính xác!' + comboText : '😅 Chưa đúng rồi!'}</strong> ${esc(q.explain)}
-          </div>
-          <div style="text-align:right; margin-top:14px;">
-            <button id="btn-next-q" class="btn btn-primary">
-              ${quizIdx + 1 < activeQuestions.length ? 'Câu tiếp theo ➡️' : 'Xem kết quả 🏆'}
-            </button>
-          </div>
-        `;
-        fb.querySelector('#btn-next-q').addEventListener('click', () => {
-          SoundFX.click();
-          quizIdx++;
-          renderLessonStep();
+      submitBtn.addEventListener('click', checkTyped);
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          checkTyped();
+        }
+      });
+      body.querySelectorAll('.numpad-btn').forEach(kbtn => {
+        kbtn.addEventListener('click', () => {
+          if (quizAnswered) return;
+          SoundFX.pop();
+          const key = kbtn.dataset.numkey;
+          if (key === '⌫') inp.value = inp.value.slice(0, -1);
+          else if (key === 'Xóa') inp.value = '';
+          else if (inp.value.length < 6) inp.value += key;
         });
       });
-    });
+      // Focus on desktop (avoid forcing virtual keyboard open on touch devices)
+      if (window.innerWidth > 768) setTimeout(() => inp.focus(), 60);
+    } else {
+      body.querySelectorAll('.quiz-opt-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (quizAnswered) return;
+          const chosen = Number(btn.dataset.idx);
+          const isCorrect = chosen === q.ans;
+          body.querySelectorAll('.quiz-opt-btn').forEach((b, i) => {
+            b.disabled = true;
+            if (i === q.ans) b.classList.add('correct');
+            else if (i === chosen && !isCorrect) b.classList.add('wrong');
+          });
+          finalizeQuestionAnswer(isCorrect);
+        });
+      });
+    }
   }
 
   // ---------------- VIEW 2.5: INFINITE PRACTICE & MOCK EXAM ----------------
@@ -641,7 +1017,19 @@ window.App = (function () {
     let stars = 25;
     let timeLimitSeconds = 0;
 
-    if (packType === 'math-sgk') {
+    if (packType === 'special-math') {
+      title = `🎯 Luyện Vô Hạn: Tìm Thành Phần & Thay Đổi Tổng – Hiệu (Lớp ${currentGrade})`;
+      tag = `Toán Tư Duy Chuyên Đề • Lớp ${currentGrade}`;
+      if (window.SpecialMathGenerators) {
+        if (currentGrade === 1) questions = SpecialMathGenerators.generateTopicSet('g1-thanh-phan-thay-doi', 10);
+        else if (currentGrade === 2) questions = SpecialMathGenerators.generateMixedGrade2Special(10);
+        else questions = SpecialMathGenerators.generateTopicSet('g3-thay-doi-tong-hieu-tich', 10);
+      } else {
+        questions = PracticeGenerator.generateMathSet(currentGrade, 'adv', 10);
+      }
+      stars = 35;
+      timeLimitSeconds = 0;
+    } else if (packType === 'math-sgk') {
       title = `🔢 Thi Thử Toán KNTT Lớp ${currentGrade} (Đề mới)`;
       tag = `Thi thử Toán • Lớp ${currentGrade}`;
       questions = PracticeGenerator.generateMathSet(currentGrade, 'sgk', 10);
@@ -695,8 +1083,10 @@ window.App = (function () {
       desc: 'Đề thi thử được sinh mới tự động với đồng hồ bấm giờ và chấm điểm thang 10!',
       stars,
       theory: [
-        `Đề thi gồm ${questions.length} câu hỏi chuẩn Lớp ${currentGrade} • Thời gian: ${Math.round(timeLimitSeconds / 60)} phút.`,
-        'Bấm "Tạo bộ đề mới hoàn toàn" sau khi nộp bài để thi tiếp đề mới không giới hạn!'
+        packType === 'special-math'
+          ? 'Bộ đề chuyên sâu gồm 10 câu hỏi mới tinh về Tìm thành phần chưa biết, Cấu tạo số & Sự thay đổi Tổng – Hiệu (có Gợi ý & Bài giải chi tiết từng bước).'
+          : `Đề thi gồm ${questions.length} câu hỏi chuẩn Lớp ${currentGrade} • Thời gian: ${Math.round(timeLimitSeconds / 60)} phút.`,
+        'Bấm "Tạo bộ đề mới hoàn toàn" sau khi nộp bài để luyện tiếp không giới hạn!'
       ],
       tip: '💡 Bình tĩnh đọc kỹ đề bài, kiểm tra lại phép tính trước khi bấm chọn đáp án nhé!',
       questions
@@ -717,6 +1107,14 @@ window.App = (function () {
       </div>
 
       <div class="games-grid">
+        <div class="game-card" style="border-color:#fbbf24; background:linear-gradient(180deg,#fff 70%,#fef3c7 100%);">
+          <div class="game-icon-box" style="background:#fde68a;">🎯</div>
+          <h3>Chuyên đề: Tìm Số hạng &amp; Thay đổi Tổng – Hiệu</h3>
+          <p>Sinh 10 câu hỏi hoàn toàn mới về suy luận số đặc biệt, cấu tạo số, tăng/giảm số hạng – số bị trừ – số trừ. Có bài giải từng bước &amp; Tự điền số!</p>
+          <div class="card-meta-row"><span>📝 Giải từng bước • ⭐ +35 sao</span></div>
+          <button class="btn btn-warning btn-block btn-start-gen" data-pack="special-math">🎯 Luyện ngay 10 câu mới</button>
+        </div>
+
         <div class="game-card" style="border-color:#86efac; background:linear-gradient(180deg,#fff 75%,#f0fdf4 100%);">
           <div class="game-icon-box" style="background:#dcfce7;">📝</div>
           <h3>Thi Thử Tổng Hợp (15 câu)</h3>
@@ -1091,6 +1489,7 @@ window.App = (function () {
         SoundFX.click();
         currentGrade = g;
         subjectFilter = 'all';
+        advancedFilter = 'all';
         riddleIdx = 0;
         riddleShowHint = false;
         refreshAll();
@@ -1133,6 +1532,43 @@ window.App = (function () {
     // Lesson modal close
     document.getElementById('close-lesson-modal').addEventListener('click', closeLessonModal);
     document.querySelector('#lesson-modal .modal-backdrop').addEventListener('click', closeLessonModal);
+
+    // Desktop keyboard shortcuts for fast, smooth practice
+    document.addEventListener('keydown', e => {
+      const lessonModal = document.getElementById('lesson-modal');
+      if (!lessonModal || lessonModal.classList.contains('hidden')) return;
+
+      if (e.key === 'Escape') {
+        closeLessonModal();
+        return;
+      }
+
+      if (lessonViewTab !== 'practice' || !activeLesson) return;
+
+      const tag = (e.target && e.target.tagName) || '';
+      const isTypingField = tag === 'INPUT' || tag === 'TEXTAREA';
+
+      if (e.key === 'Enter' && quizAnswered) {
+        const nextBtn = document.getElementById('btn-next-q');
+        if (nextBtn) {
+          e.preventDefault();
+          nextBtn.click();
+        }
+        return;
+      }
+
+      if (!isTypingField && !quizAnswered && practiceInputMode === 'choice') {
+        const keyMap = { '1': 0, '2': 1, '3': 2, '4': 3, a: 0, b: 1, c: 2, d: 3 };
+        const idx = keyMap[e.key.toLowerCase()];
+        if (idx !== undefined) {
+          const optBtn = document.querySelector(`#modal-lesson-body .quiz-opt-btn[data-idx="${idx}"]`);
+          if (optBtn && !optBtn.disabled) {
+            e.preventDefault();
+            optBtn.click();
+          }
+        }
+      }
+    });
 
     // Check existing session
     const existing = AppStorage.getCurrentUser();
